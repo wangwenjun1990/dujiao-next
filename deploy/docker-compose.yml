@@ -1,6 +1,11 @@
 services:
   app:
-    image: ${DUJIAO_IMAGE:-dujiaonext/dujiao-next:latest}
+    image: ${DUJIAO_IMAGE:-dujiao-next:local}
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      args:
+        APP_VERSION: ${APP_VERSION:-local}
     restart: unless-stopped
     init: true
     env_file:

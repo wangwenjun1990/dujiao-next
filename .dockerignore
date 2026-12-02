@@ -9,6 +9,8 @@ db/
 uploads/
 logs/
 config.yml
+.env
+deploy/
 *.db
 *.log
 
