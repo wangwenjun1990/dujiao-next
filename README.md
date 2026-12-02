@@ -208,11 +208,25 @@ cp config.yml.example config.yml
 
 Full instructions: https://dujiao-next.com/deploy/
 
-Or with Docker:
+Or build and run locally with Docker Compose:
 
 ```bash
-docker run -d -p 8080:8080 -v $PWD/config.yml:/app/config.yml:ro dujiaonext/dujiao-next:latest
+git clone https://github.com/dujiao-next/dujiao-next.git
+cd dujiao-next/deploy
+mkdir -p data/{db,uploads,logs,redis}
+cp config.yml.example config.yml
+cp .env.example .env
+chmod 700 data
+chmod 600 config.yml .env
+# edit .env and config.yml, then:
+docker compose build --pull app
+docker compose up -d
+docker compose ps
 ```
+
+The Compose file builds the full-stack image from the checked-out source. See
+[`deploy/README.md`](deploy/README.md) for secret generation, health checks, updates,
+backups, and the optional prebuilt-image mode.
 
 ## Quick Start (Develop)
 

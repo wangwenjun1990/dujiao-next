@@ -37,6 +37,11 @@ func (s *Service) PollUpstreamStatus(procurementOrderID uint) error {
 	if procOrder.Status != "accepted" {
 		return nil
 	}
+	if procOrder.UpstreamPayload != "" && procOrder.UpstreamOrderID == 0 {
+		return s.HandleUpstreamCallback(procOrder.ID, "delivered", &procurementcontract.Fulfillment{
+			Type: constants.FulfillmentTypeAuto, Status: constants.FulfillmentStatusDelivered, Payload: procOrder.UpstreamPayload,
+		})
+	}
 
 	connection, err := s.connections.Open(procOrder.ConnectionID)
 	if err != nil {
@@ -179,6 +184,14 @@ func (s *Service) requeueStalledSubmissions() {
 }
 
 func (s *Service) syncAcceptedOrder(ctx context.Context, procOrder *procurementdomain.Order) {
+	if procOrder.UpstreamPayload != "" && procOrder.UpstreamOrderID == 0 {
+		if err := s.HandleUpstreamCallback(procOrder.ID, "delivered", &procurementcontract.Fulfillment{
+			Type: constants.FulfillmentTypeAuto, Status: constants.FulfillmentStatusDelivered, Payload: procOrder.UpstreamPayload,
+		}); err != nil {
+			logger.Warnw("procurement_saved_keys_delivery_failed", "procurement_order_id", procOrder.ID, "error", err)
+		}
+		return
+	}
 	if procOrder.UpstreamOrderID == 0 {
 		return
 	}

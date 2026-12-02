@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"fmt"
 	"reflect"
 	"strconv"
 	"strings"
@@ -88,6 +89,9 @@ func (s *Service) Create(input CreateInput) (*siteconnectiondomain.Connection, e
 	protocol := strings.TrimSpace(input.Protocol)
 	if protocol == "" {
 		protocol = constants.ConnectionProtocolDujiaoNext
+	}
+	if err := validateConnectionProtocol(protocol, input.BaseURL, input.ApiKey, input.ApiSecret); err != nil {
+		return nil, fmt.Errorf("%w: %v", siteconnectioncontract.ErrInvalid, err)
 	}
 
 	encryptedSecret, err := crypto.Encrypt(s.encryptKey, input.ApiSecret)
@@ -196,6 +200,10 @@ func (s *Service) Update(id uint, input UpdateInput) (*siteconnectiondomain.Conn
 		conn.AutoSyncPrice = *input.AutoSyncPrice
 	}
 
+	if err := s.validateStoredConnectionProtocol(conn); err != nil {
+		return nil, fmt.Errorf("%w: %v", siteconnectioncontract.ErrInvalid, err)
+	}
+
 	if err := s.connRepo.Update(conn); err != nil {
 		return nil, err
 	}
@@ -218,6 +226,27 @@ func (s *Service) Update(id uint, input UpdateInput) (*siteconnectiondomain.Conn
 	}
 
 	return conn, nil
+}
+
+func validateConnectionProtocol(protocol, baseURL, apiKey, apiSecret string) error {
+	if protocol != constants.ConnectionProtocolCorouter {
+		return nil
+	}
+	_, err := upstream.NewCorouterAdapter(&siteconnectiondomain.Connection{
+		BaseURL: baseURL, ApiKey: apiKey, ApiSecret: apiSecret, Protocol: protocol,
+	})
+	return err
+}
+
+func (s *Service) validateStoredConnectionProtocol(conn *siteconnectiondomain.Connection) error {
+	if conn.Protocol != constants.ConnectionProtocolCorouter {
+		return nil
+	}
+	secret, err := s.decryptSecret(conn)
+	if err != nil {
+		return err
+	}
+	return validateConnectionProtocol(conn.Protocol, conn.BaseURL, conn.ApiKey, secret)
 }
 
 // Delete 删除连接

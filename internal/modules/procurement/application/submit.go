@@ -23,6 +23,15 @@ func (s *Service) SubmitToUpstream(procurementOrderID uint) error {
 	if procOrder == nil {
 		return procurementcontract.ErrNotFound
 	}
+	if procOrder.Status == constants.ProcurementStatusSubmitted {
+		// A provider without replay protection may already have generated keys.
+		return nil
+	}
+	if procOrder.Status == constants.ProcurementStatusAccepted && procOrder.UpstreamPayload != "" && procOrder.UpstreamOrderID == 0 {
+		return s.HandleUpstreamCallback(procOrder.ID, "delivered", &procurementcontract.Fulfillment{
+			Type: constants.FulfillmentTypeAuto, Status: constants.FulfillmentStatusDelivered, Payload: procOrder.UpstreamPayload,
+		})
+	}
 
 	// 校验状态
 	if procOrder.Status != "pending" && procOrder.Status != "failed" {
@@ -89,13 +98,37 @@ func (s *Service) SubmitToUpstream(procurementOrderID uint) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
+	nonIdempotent := false
+	if provider, ok := connection.(interface{ NonIdempotentSubmission() bool }); ok {
+		nonIdempotent = provider.NonIdempotentSubmission()
+	}
+	if nonIdempotent {
+		claimed, claimErr := s.procRepo.UpdateStatus(procOrder.ID, procOrder.Status, constants.ProcurementStatusSubmitted, map[string]interface{}{
+			"updated_at":    time.Now(),
+			"error_message": "Card-key generation started. If interrupted, inspect provider keys before recovery.",
+		})
+		if claimErr != nil {
+			return fmt.Errorf("claim card-key generation: %w", claimErr)
+		}
+		if !claimed {
+			return nil
+		}
+		procOrder.Status = constants.ProcurementStatusSubmitted
+	}
+
 	resp, err := connection.CreateOrder(ctx, req)
 	if err != nil {
+		if nonIdempotent {
+			message := "Card-key generation outcome is unknown. Inspect the provider card-key pool before any manual recovery."
+			s.markProcurementError(procOrder, message)
+			s.notifyProcurementFailure(procOrder, message)
+			return nil
+		}
 		return s.handleSubmitFailure(procOrder, connection, fmt.Sprintf("upstream request error: %v", err), true)
 	}
 
 	if !resp.OK {
-		retryable := isRetryableErrorCode(resp.ErrorCode)
+		retryable := !nonIdempotent && isRetryableErrorCode(resp.ErrorCode)
 		errMsg := resp.ErrorMessage
 		if errMsg == "" {
 			errMsg = resp.ErrorCode
@@ -111,6 +144,12 @@ func (s *Service) SubmitToUpstream(procurementOrderID uint) error {
 		"upstream_amount":   resp.Amount,
 		"upstream_currency": resp.Currency,
 		"updated_at":        now,
+	}
+	if resp.Fulfillment != nil {
+		if strings.TrimSpace(resp.Fulfillment.Payload) == "" {
+			return fmt.Errorf("empty immediate fulfillment")
+		}
+		upstreamFields["upstream_payload"] = resp.Fulfillment.Payload
 	}
 	updates := maps.Clone(upstreamFields)
 	updates["error_message"] = ""
@@ -135,6 +174,9 @@ func (s *Service) SubmitToUpstream(procurementOrderID uint) error {
 	_ = s.orderRepo.UpdateStatus(localOrder.ID, constants.OrderStatusFulfilling, map[string]interface{}{
 		"updated_at": now,
 	})
+	if resp.Fulfillment != nil {
+		return s.HandleUpstreamCallback(procOrder.ID, "delivered", resp.Fulfillment)
+	}
 
 	// 入队轮询任务（30s 延迟，作为回调的 fallback）
 	if s.queue != nil {

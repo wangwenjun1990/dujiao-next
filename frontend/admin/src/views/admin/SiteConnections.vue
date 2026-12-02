@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api/admin'
 import type { AdminSiteConnection } from '@/api/types'
@@ -45,6 +45,14 @@ const form = reactive({
   auto_sync_price: 'false',
 })
 const reapplyingId = ref<number | null>(null)
+
+watch(() => form.protocol, (protocol) => {
+  if (protocol === 'corouter' && !isEditing.value) {
+    if (!form.base_url) form.base_url = 'https://ai.corouter.cc'
+    if (!form.api_key) form.api_key = 'US'
+    form.auto_sync_price = 'false'
+  }
+})
 
 // 按上游分类加价：键为上游分类 ID，值为输入框内容（空表示沿用默认加价）
 interface UpstreamCategoryItem {
@@ -498,13 +506,13 @@ onMounted(() => {
               <p v-if="errors.base_url" class="text-xs text-destructive mt-1">{{ errors.base_url }}</p>
             </div>
             <div>
-              <label class="mb-1.5 block text-xs font-medium text-muted-foreground">{{ t('siteConnections.form.apiKey') }}</label>
-              <Input v-model="form.api_key" :placeholder="t('siteConnections.form.apiKeyPlaceholder')" />
+              <label class="mb-1.5 block text-xs font-medium text-muted-foreground">{{ form.protocol === 'corouter' ? t('siteConnections.form.corouterRegion') : t('siteConnections.form.apiKey') }}</label>
+              <Input v-model="form.api_key" :placeholder="form.protocol === 'corouter' ? t('siteConnections.form.corouterRegionPlaceholder') : t('siteConnections.form.apiKeyPlaceholder')" />
               <p v-if="errors.api_key" class="text-xs text-destructive mt-1">{{ errors.api_key }}</p>
             </div>
             <div>
-              <label class="mb-1.5 block text-xs font-medium text-muted-foreground">{{ t('siteConnections.form.apiSecret') }}</label>
-              <Input v-model="form.api_secret" type="password" :placeholder="t('siteConnections.form.apiSecretPlaceholder')" />
+              <label class="mb-1.5 block text-xs font-medium text-muted-foreground">{{ form.protocol === 'corouter' ? t('siteConnections.form.corouterToken') : t('siteConnections.form.apiSecret') }}</label>
+              <Input v-model="form.api_secret" type="password" :placeholder="form.protocol === 'corouter' ? t('siteConnections.form.corouterTokenPlaceholder') : t('siteConnections.form.apiSecretPlaceholder')" />
             </div>
             <div>
               <label class="mb-1.5 block text-xs font-medium text-muted-foreground">{{ t('siteConnections.form.protocol') }}</label>
@@ -514,9 +522,11 @@ onMounted(() => {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="dujiao-next">dujiao-next</SelectItem>
+                  <SelectItem value="corouter">corouter</SelectItem>
                 </SelectContent>
               </Select>
             </div>
+            <p v-if="form.protocol === 'corouter'" class="md:col-span-2 -mt-2 text-xs text-muted-foreground">{{ t('siteConnections.form.corouterHint') }}</p>
             <div>
               <label class="mb-1.5 block text-xs font-medium text-muted-foreground">{{ t('siteConnections.form.callbackUrl') }}</label>
               <Input v-model="form.callback_url" :placeholder="t('siteConnections.form.callbackUrlPlaceholder')" />

@@ -38,10 +38,23 @@ openssl rand -hex 32
 保持模板中的 `redis.enabled: true` 和 `queue.enabled: true`，并执行：
 
 ```bash
-docker compose pull
+# 当前目录仍为 dujiao-next/deploy
+docker compose build --pull app
 docker compose up -d
 docker compose ps
 docker compose logs -f app
+```
+
+`docker compose build --pull app` 会使用仓库根目录的 `Dockerfile`，构建前端和 Go
+后端，并生成包含完整前台、后台和 API 的本地镜像。首次构建会下载 Node、Go 和前端
+依赖，可能需要几分钟。后续修改源码后重复执行这条命令即可重新打包。
+
+如果你已经有发布镜像，也可以在 `.env` 中把 `DUJIAO_IMAGE` 改成例如
+`dujiaonext/dujiao-next:latest`，然后执行：
+
+```bash
+docker compose pull app
+docker compose up -d
 ```
 
 默认只绑定到 Ubuntu 本机的 `127.0.0.1:8080`，适合由宿主机 Nginx、Caddy 或 Cloudflare Tunnel 反向代理。若暂时需要直接访问，可以在 `.env` 中设置 `APP_BIND=0.0.0.0`，然后执行 `docker compose up -d`。正式环境建议通过 HTTPS 反向代理对外提供服务。
@@ -53,7 +66,7 @@ docker compose logs -f app
 Compose 更新：
 
 ```bash
-docker compose pull
+docker compose build --pull app
 docker compose up -d
 docker compose logs --tail=200 app
 ```

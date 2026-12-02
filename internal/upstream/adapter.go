@@ -130,6 +130,8 @@ type CreateUpstreamOrderResp struct {
 	Currency     string `json:"currency,omitempty"`
 	ErrorCode    string `json:"error_code,omitempty"`
 	ErrorMessage string `json:"error_message,omitempty"`
+	// Fulfillment is returned by providers that deliver in the create response.
+	Fulfillment *UpstreamFulfillment `json:"fulfillment,omitempty"`
 }
 
 // UpstreamFulfillment 上游交付信息
@@ -186,6 +188,8 @@ func NewAdapter(conn *siteconnectiondomain.Connection, uploadsDir string) (Adapt
 	switch conn.Protocol {
 	case constants.ConnectionProtocolDujiaoNext:
 		return NewDujiaoNextAdapter(conn, uploadsDir), nil
+	case constants.ConnectionProtocolCorouter:
+		return NewCorouterAdapter(conn)
 	default:
 		return nil, fmt.Errorf("unsupported protocol: %s", conn.Protocol)
 	}

@@ -51,6 +51,13 @@ func (s *session) CallbackURL() string    { return s.connection.CallbackURL }
 func (s *session) RetryMax() int          { return s.connection.RetryMax }
 func (s *session) RetryIntervals() string { return s.connection.RetryIntervals }
 
+// NonIdempotentSubmission opts providers without replay protection into durable
+// submission claiming. Existing upstream protocols keep their retry behavior.
+func (s *session) NonIdempotentSubmission() bool {
+	provider, ok := s.adapter.(interface{ NonIdempotentSubmission() bool })
+	return ok && provider.NonIdempotentSubmission()
+}
+
 func (s *session) CreateOrder(ctx context.Context, request procurementcontract.CreateOrderRequest) (*procurementcontract.CreateOrderResult, error) {
 	result, err := s.adapter.CreateOrder(ctx, upstream.CreateUpstreamOrderReq{
 		SKUID: request.SKUID, Quantity: request.Quantity, ManualFormData: request.ManualFormData,
@@ -63,6 +70,7 @@ func (s *session) CreateOrder(ctx context.Context, request procurementcontract.C
 		OK: result.OK, OrderID: result.OrderID, OrderNo: result.OrderNo,
 		Status: result.Status, Amount: result.Amount, Currency: result.Currency,
 		ErrorCode: result.ErrorCode, ErrorMessage: result.ErrorMessage,
+		Fulfillment: fromUpstreamFulfillment(result.Fulfillment),
 	}, nil
 }
 
