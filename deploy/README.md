@@ -57,9 +57,9 @@ docker compose pull app
 docker compose up -d
 ```
 
-默认只绑定到 Ubuntu 本机的 `127.0.0.1:8080`，适合由宿主机 Nginx、Caddy 或 Cloudflare Tunnel 反向代理。若暂时需要直接访问，可以在 `.env` 中设置 `APP_BIND=0.0.0.0`，然后执行 `docker compose up -d`。正式环境建议通过 HTTPS 反向代理对外提供服务。
+默认只绑定到 Ubuntu 本机的 `127.0.0.1:8088`，适合由宿主机 Nginx、Caddy 或 Cloudflare Tunnel 反向代理。若暂时需要直接访问，可以在 `.env` 中设置 `APP_BIND=0.0.0.0`，然后执行 `docker compose up -d`。正式环境建议通过 HTTPS 反向代理对外提供服务。
 
-健康检查地址是 `http://127.0.0.1:8080/health`。后台地址为 `https://你的域名` 加上 `config.yml` 中的 `web.admin_path`。
+健康检查地址是 `http://127.0.0.1:8088/health`。后台地址为 `https://你的域名` 加上 `config.yml` 中的 `web.admin_path`。
 
 ## 4. 更新和备份
 
