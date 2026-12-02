@@ -1,11 +1,19 @@
 .vscode/
+# Runtime configuration may contain integration credentials.
 config.yml
+config.yaml
+deploy/config.yml
+deploy/config.yaml
+data/
+deploy/data/
 .idea
 db
 uploads
 *.db
 *.log
+# Runtime environment secrets.
 .env
+deploy/.env
 .DS_Store
 node_modules/
 # Added by goreleaser init:

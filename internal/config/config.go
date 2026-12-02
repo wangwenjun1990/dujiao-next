@@ -441,6 +441,7 @@ func Load() *Config {
 	// 环境变量支持
 	viper.AutomaticEnv()                                   // 自动读取环境变量
 	viper.SetEnvKeyReplacer(strings.NewReplacer(".", "_")) // 将 . 替换为 _ (例如 server.port -> SERVER_PORT)
+	bindEnvironmentOverrides()
 
 	// 读取配置文件
 	if err := viper.ReadInConfig(); err != nil {
@@ -459,4 +460,43 @@ func Load() *Config {
 	}
 
 	return &cfg
+}
+
+// bindEnvironmentOverrides binds configuration values that may contain secrets.
+// Viper's AutomaticEnv is applied by Get, but explicit bindings are required for
+// environment values to take effect during Unmarshal into Config.
+func bindEnvironmentOverrides() {
+	keys := []string{
+		"app.secret_key",
+		"jwt.secret",
+		"user_jwt.secret",
+		"bootstrap.default_admin_username",
+		"bootstrap.default_admin_password",
+		"telegram_auth.bot_username",
+		"telegram_auth.bot_token",
+		"telegram_auth.client_secret",
+		"telegram_auth.oidc_redirect_uri",
+		"telegram_auth.mini_app_url",
+		"google_auth.client_id",
+		"redis.host",
+		"redis.port",
+		"redis.password",
+		"redis.db",
+		"queue.host",
+		"queue.port",
+		"queue.password",
+		"queue.db",
+		"email.host",
+		"email.port",
+		"email.username",
+		"email.password",
+		"email.from",
+		"email.from_name",
+		"captcha.turnstile.site_key",
+		"captcha.turnstile.secret_key",
+	}
+	for _, key := range keys {
+		envKey := "DJ_" + strings.ToUpper(strings.ReplaceAll(key, ".", "_"))
+		_ = viper.BindEnv(key, envKey)
+	}
 }

@@ -1,0 +1,69 @@
+# Copy this file to config.yml. Keep secrets in .env and set both files to 600.
+
+app:
+  secret_key: ""
+  totp_issuer: Dujiao-Next
+
+server:
+  host: 0.0.0.0
+  port: 8080
+  mode: release
+  # Keep 127.0.0.1 when a reverse proxy runs on the Ubuntu host.
+  trusted_proxies:
+    - 127.0.0.1/32
+    - ::1/128
+
+log:
+  dir: /app/logs
+  filename: app.log
+  max_size_mb: 100
+  max_backups: 7
+  max_age_days: 30
+  compress: true
+
+database:
+  driver: sqlite
+  dsn: /app/db/dujiao.db
+  pool:
+    max_open_conns: 1
+    max_idle_conns: 1
+    conn_max_lifetime_seconds: 0
+    conn_max_idle_time_seconds: 0
+
+jwt:
+  secret: ""
+  expire_hours: 24
+
+user_jwt:
+  secret: ""
+  expire_hours: 24
+  remember_me_expire_hours: 168
+
+bootstrap:
+  # Leave both values empty to generate a one-time admin password on first start.
+  default_admin_username: ""
+  default_admin_password: ""
+
+redis:
+  enabled: true
+  host: redis
+  port: 6379
+  password: ""
+  db: 0
+  prefix: dj
+
+queue:
+  enabled: true
+  host: redis
+  port: 6379
+  password: ""
+  db: 1
+  concurrency: 10
+  queues:
+    default: 10
+    critical: 5
+  upstream_sync_interval: 5m
+
+web:
+  # Change this to a private path such as /console-7f3a before first start.
+  admin_path: /change-admin-path
