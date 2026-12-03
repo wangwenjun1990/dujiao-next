@@ -8,7 +8,8 @@ server:
   host: 0.0.0.0
   port: 8080
   mode: release
-  # Keep 127.0.0.1 when a reverse proxy runs on the Ubuntu host.
+  # With a host reverse proxy and Docker, also trust the actual Compose gateway /32.
+  # See README.md; the container usually sees the gateway rather than host loopback.
   trusted_proxies:
     - 127.0.0.1/32
     - ::1/128
