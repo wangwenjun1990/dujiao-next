@@ -2,6 +2,8 @@
 
 应用镜像包含前台、后台和 Go API。Compose 同时运行应用和 Redis，数据库、上传文件、日志和 Redis 数据都保存在 `data/` 下。
 
+Compose 默认项目名为 `dujiao-next`，与其他同样放在 `deploy/` 目录下的项目隔离。`-p` 参数或 `COMPOSE_PROJECT_NAME` 环境变量可以覆盖该名称，使用时应确保项目名唯一。
+
 运行时使用 `config.yml` 和 `.env`。仓库中的 `.example` 文件只用于首次生成这两个文件，实际文件已加入 Git 忽略规则。
 
 ## 1. 准备目录
@@ -34,6 +36,8 @@ openssl rand -hex 32
 ## 3. 启动
 
 ### 启动 Compose
+
+如果此前使用默认的 `deploy` 项目名运行，先确认并停止旧的 dujiao-next 应用和 Redis 容器，再按下方命令启动；数据继续使用原来的 `data/` 目录。如果 `deploy` 项目已混入其他应用，不要对整个项目执行 `down`，以免停止其他应用。
 
 保持模板中的 `redis.enabled: true` 和 `queue.enabled: true`，并执行：
 

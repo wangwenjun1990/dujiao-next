@@ -1,3 +1,5 @@
+name: dujiao-next
+
 services:
   app:
     image: ${DUJIAO_IMAGE:-dujiao-next:local}
