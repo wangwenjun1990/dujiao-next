@@ -742,7 +742,7 @@
           "brand": "设置站点名称、Logo 与浏览器图标",
           "support": "展示在站点的联系入口，留空则不显示",
           "seo": "搜索引擎与社交分享信息，可分语言填写",
-          "announcement": "访客进入分销站首页时以弹窗展示的公告",
+          "announcement": "常驻展示在分销站首页商品区域上方的公告",
           "footer": "展示在页面底部的自定义链接",
           "nav": "控制顶部导航中各入口的显示"
         },
@@ -773,7 +773,7 @@
           "publishSettingsHint": "选择公告样式和正在编辑的语言版本。",
           "language": "语言",
           "livePreview": "实时预览",
-          "previewHint": "保存后，访客进入分销站首页时会以弹窗展示这条公告。",
+          "previewHint": "保存后，这条公告会常驻展示在分销站首页商品区域上方。",
           "emptyPreviewTitle": "先填写公告标题或正文",
           "emptyPreviewDescription": "右侧会即时显示当前语言版本的公告效果。",
           "disabledPreviewTitle": "公告暂未启用",

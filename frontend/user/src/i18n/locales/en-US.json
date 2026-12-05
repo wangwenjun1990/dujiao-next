@@ -794,7 +794,7 @@
           "brand": "Set the site name, logo, and browser favicon",
           "support": "Contact entries shown on the storefront; leave blank to hide",
           "seo": "Search engine and social sharing info, per language",
-          "announcement": "An announcement shown to visitors in a popup on the storefront home page",
+          "announcement": "A persistent announcement above the product area on the storefront home page",
           "footer": "Custom links shown in the page footer",
           "nav": "Control which entries appear in the top navigation"
         },
@@ -825,7 +825,7 @@
           "publishSettingsHint": "Choose the announcement style and language version to edit.",
           "language": "Language",
           "livePreview": "Live preview",
-          "previewHint": "After saving, visitors see this announcement in a popup when they open the storefront home page.",
+          "previewHint": "After saving, this announcement stays visible above the product area on the storefront home page.",
           "emptyPreviewTitle": "Add a title or body first",
           "emptyPreviewDescription": "The preview updates with the current language version.",
           "disabledPreviewTitle": "Announcement is disabled",
