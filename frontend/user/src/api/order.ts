@@ -1,5 +1,6 @@
 import { userApi } from './client'
 import type { CreatePaymentPayload } from './types'
+import type { RedemptionView } from './redemptionTypes'
 
 type GuestAuthInput = {
     email?: string
@@ -87,4 +88,19 @@ export const paymentAPI = {
     create: (data: CreatePaymentPayload) => userApi.post('/payments', data),
     capture: (id: number) => userApi.post(`/payments/${id}/capture`),
     latest: (params: any) => userApi.get('/payments/latest', { params, silentBusinessError: true }),
+}
+
+// Both identities use the existing order credentials; provider secrets stay on the server.
+export const redemptionAPI = {
+    list: (orderNo: string, guestAuth?: GuestAuthInput): Promise<{ data: { data: RedemptionView[] } }> => {
+        const path = `${guestAuth ? '/guest' : ''}/orders/${encodeURIComponent(orderNo)}/redemptions`
+        const options = guestAuth ? withGuestAuth(guestAuth).options : {}
+        return userApi.get(path, { ...options, silentBusinessError: true })
+    },
+    execute: (orderNo: string, index: number, action: 'start' | 'check' | 'submit' | 'status', credential = '', guestAuth?: GuestAuthInput): Promise<{ data: { data: RedemptionView } }> => {
+        const path = `${guestAuth ? '/guest' : ''}/orders/${encodeURIComponent(orderNo)}/redemptions/${index}/${action}`
+        const options = guestAuth ? withGuestAuth(guestAuth).options : {}
+        if (action === 'status') return userApi.get(path, { ...options, silentBusinessError: true })
+        return userApi.post(path, action === 'check' || action === 'submit' ? { session_payload: credential } : {}, { ...options, silentBusinessError: true })
+    },
 }

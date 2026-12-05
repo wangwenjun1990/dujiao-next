@@ -53,6 +53,7 @@
       />
 
       <div v-else class="space-y-6">
+        <OrderRedemptions :order="order" />
         <div class="theme-float rounded-[22px] bg-card p-5 md:p-6">
           <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
             <div>
@@ -430,6 +431,7 @@
 </template>
 
 <script setup lang="ts">
+import OrderRedemptions from '@/components/OrderRedemptions.vue'
 import { Copy, Check, Download, Info } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import { Badge } from '@/components/ui/badge'

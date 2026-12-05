@@ -43,6 +43,7 @@
       />
 
       <div v-else class="space-y-5">
+        <OrderRedemptions :order="order" />
         <!-- 订单总览头卡 -->
         <section class="atelier-card rounded-[16px] bg-card p-5 md:p-6">
           <div class="flex flex-col justify-between gap-4 md:flex-row md:items-center">
@@ -118,6 +119,7 @@
 </template>
 
 <script setup lang="ts">
+import OrderRedemptions from '@/components/OrderRedemptions.vue'
 import { useI18n } from 'vue-i18n'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'

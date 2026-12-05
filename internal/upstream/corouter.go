@@ -19,8 +19,8 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-// CorouterAdapter issues subscription card keys; it never submits account credentials
-// or charges a card. ApiKey selects a payment region, ApiSecret holds the bearer token.
+// CorouterAdapter issues subscription keys and optionally redeems purchased keys.
+// ApiKey selects a payment region; ApiSecret holds the server-side bearer token.
 type CorouterAdapter struct {
 	baseURL, region, token string
 	client                 *http.Client
@@ -70,6 +70,10 @@ func (e *corouterAPIError) Error() string {
 }
 
 func (a *CorouterAdapter) request(ctx context.Context, method, path string, body, out any) error {
+	return a.requestWithHeaders(ctx, method, path, body, out, nil)
+}
+
+func (a *CorouterAdapter) requestWithHeaders(ctx context.Context, method, path string, body, out any, headers map[string]string) error {
 	var raw []byte
 	var err error
 	if body != nil {
@@ -84,6 +88,9 @@ func (a *CorouterAdapter) request(ctx context.Context, method, path string, body
 	}
 	req.Header.Set("Authorization", "Bearer "+a.token)
 	req.Header.Set("Accept", "application/json")
+	for key, value := range headers {
+		req.Header.Set(key, value)
+	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -276,8 +283,10 @@ func (a *CorouterAdapter) CreateOrder(ctx context.Context, req CreateUpstreamOrd
 		codes[k.Code], ids[k.ID] = true, true
 		lines = append(lines, k.Code)
 	}
-	origin, _ := url.Parse(a.baseURL)
-	lines = append(lines, origin.Scheme+"://"+origin.Host+"/")
+	if chosen.Platform != "chatgpt" {
+		origin, _ := url.Parse(a.baseURL)
+		lines = append(lines, origin.Scheme+"://"+origin.Host+"/")
+	}
 	now := time.Now()
 	return &CreateUpstreamOrderResp{OK: true, OrderNo: result.Keys[0].ID, Status: "delivered",
 		Amount: decimal.New(*chosen.Total, -r.Exponent).Mul(decimal.NewFromInt(int64(req.Quantity))).StringFixed(2), Currency: r.Currency,

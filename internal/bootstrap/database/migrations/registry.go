@@ -34,6 +34,7 @@ import (
 	procurementdomain "github.com/dujiao-next/internal/modules/procurement/domain"
 	promotiondomain "github.com/dujiao-next/internal/modules/promotion/domain"
 	reconciliationdomain "github.com/dujiao-next/internal/modules/reconciliation/domain"
+	redemptiondomain "github.com/dujiao-next/internal/modules/redemption/domain"
 	resellerstore "github.com/dujiao-next/internal/modules/reseller/infrastructure/gormstore"
 	settingsstore "github.com/dujiao-next/internal/modules/settings/infrastructure/gormstore"
 	siteconnectiondomain "github.com/dujiao-next/internal/modules/siteconnection/domain"
@@ -93,6 +94,7 @@ func AutoMigrate() error {
 		&downstreamcallbackdomain.OrderRef{},
 		&reconciliationdomain.Job{},
 		&reconciliationdomain.Item{},
+		&redemptiondomain.Session{},
 		&channelclientdomain.Client{},
 		&broadcastdomain.Broadcast{},
 		&memberleveldomain.MemberLevel{},

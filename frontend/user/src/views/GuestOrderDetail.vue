@@ -42,6 +42,7 @@
       </div>
 
       <div v-else-if="viewState === 'detail' && order" class="space-y-6">
+        <OrderRedemptions :order="order" :guest-auth="auth" />
         <div class="theme-float rounded-[22px] bg-card p-5 md:p-6">
           <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
             <div>
@@ -412,6 +413,7 @@
 </template>
 
 <script setup lang="ts">
+import OrderRedemptions from '@/components/OrderRedemptions.vue'
 import { Copy, Check, Download, Info, Image as ImageIcon } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import { Alert, AlertDescription } from '@/components/ui/alert'
