@@ -794,7 +794,7 @@
           "brand": "設定站點名稱、Logo 與瀏覽器圖示",
           "support": "展示在站點的聯絡入口，留空則不顯示",
           "seo": "搜尋引擎與社交分享資訊，可分語言填寫",
-          "announcement": "訪客進入分銷站首頁時以彈窗展示的公告",
+          "announcement": "常駐展示在分銷站首頁商品區域上方的公告",
           "footer": "展示在頁面底部的自訂連結",
           "nav": "控制頂部導航中各入口的顯示"
         },
@@ -825,7 +825,7 @@
           "publishSettingsHint": "選擇公告樣式和正在編輯的語言版本。",
           "language": "語言",
           "livePreview": "即時預覽",
-          "previewHint": "儲存後，訪客進入分銷站首頁時會以彈窗展示這條公告。",
+          "previewHint": "儲存後，這條公告會常駐展示在分銷站首頁商品區域上方。",
           "emptyPreviewTitle": "先填寫公告標題或正文",
           "emptyPreviewDescription": "右側會即時顯示目前語言版本的公告效果。",
           "disabledPreviewTitle": "公告暫未啟用",

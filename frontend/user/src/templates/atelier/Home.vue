@@ -6,6 +6,12 @@
       @category-name="seoCategoryName = $event"
     >
       <template #showcase>
+        <AnnouncementBanner
+          v-if="appStore.config?.announcement"
+          :announcement="appStore.config.announcement"
+          class="mb-6"
+        />
+
         <!-- 12 列不对称 Bento 展位：仅当后台真实配置了 Banner 或存在最新公告/文章时展示，零虚构数据 -->
         <section v-if="showHeroSection || showNewsPanel" class="grid grid-cols-1 gap-4 lg:grid-cols-12">
           <!-- 左 7 列（或无动态时通栏 12 列）：真实 Banner 轮播主推卡 -->
@@ -158,12 +164,6 @@
       </template>
     </AtelierCatalog>
 
-    <AnnouncementModal
-      v-if="activeAnnouncement"
-      :announcement="activeAnnouncement"
-      :visible="announcementVisible"
-      @update:visible="announcementVisible = $event"
-    />
   </div>
 </template>
 
@@ -179,9 +179,8 @@ import { useNavConfig } from '../../composables/useNavConfig'
 import { useFooterConfig } from '../../composables/useFooterConfig'
 import { usePageSeo } from '../../composables/usePageSeo'
 import { useAppStore } from '../../stores/app'
-import { useAnnouncement, type HomeAnnouncement } from '../../composables/useAnnouncement'
 import AtelierCatalog from './components/AtelierCatalog.vue'
-import AnnouncementModal from '../../components/AnnouncementModal.vue'
+import AnnouncementBanner from '../../components/AnnouncementBanner.vue'
 
 const { t } = useI18n()
 const { getLocalizedText } = useLocalized()
@@ -193,9 +192,6 @@ const { brandSiteName } = useFooterConfig()
 const latestSectionVisible = computed(() => blogEnabled.value || noticeEnabled.value)
 
 const posts = ref<any[]>([])
-const { shouldShow } = useAnnouncement()
-const activeAnnouncement = ref<HomeAnnouncement | null>(null)
-const announcementVisible = ref(false)
 
 const {
   banners,
@@ -248,18 +244,9 @@ const loadLatestPosts = async () => {
   }
 }
 
-const showAnnouncementIfNeeded = () => {
-  const announcement = appStore.config?.announcement as HomeAnnouncement | undefined
-  if (announcement && shouldShow(announcement)) {
-    activeAnnouncement.value = announcement
-    announcementVisible.value = true
-  }
-}
-
 onMounted(async () => {
   await appStore.loadConfig()
   await Promise.all([loadBanners(), loadLatestPosts()])
-  showAnnouncementIfNeeded()
 })
 
 onUnmounted(() => {

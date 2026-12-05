@@ -92,9 +92,16 @@
       </div>
     </section>
 
+    <AnnouncementBanner
+      v-if="appStore.config?.announcement"
+      :announcement="appStore.config.announcement"
+      class="container relative z-10 mx-auto px-4"
+      :class="showHeroSection ? 'mt-5 lg:mt-6' : 'pt-24'"
+    />
+
     <ProductCatalog
       class="pb-14"
-      :class="showHeroSection ? 'pt-5 lg:pt-6' : 'pt-24'"
+      :class="showHeroSection || appStore.config?.announcement ? 'pt-5 lg:pt-6' : 'pt-24'"
       :layout="isListMode ? 'list' : 'grid'"
       @category-name="seoCategoryName = $event"
     />
@@ -137,12 +144,6 @@
     </section>
     </div>
 
-    <AnnouncementModal
-      v-if="activeAnnouncement"
-      :announcement="activeAnnouncement"
-      :visible="announcementVisible"
-      @update:visible="announcementVisible = $event"
-    />
   </div>
 </template>
 
@@ -159,8 +160,7 @@ import { useBannerCarousel } from '../composables/useBannerCarousel'
 import { usePageSeo } from '../composables/usePageSeo'
 import { useAppStore } from '../stores/app'
 import ProductCatalog from '../components/ProductCatalog.vue'
-import AnnouncementModal from '../components/AnnouncementModal.vue'
-import { useAnnouncement, type HomeAnnouncement } from '../composables/useAnnouncement'
+import AnnouncementBanner from '../components/AnnouncementBanner.vue'
 
 const router = useRouter()
 const { t } = useI18n()
@@ -176,10 +176,6 @@ const isListMode = computed(() => templateMode.value === 'list')
 
 // ==================== Shared State ====================
 const posts = ref<any[]>([])
-
-const { shouldShow } = useAnnouncement()
-const activeAnnouncement = ref<HomeAnnouncement | null>(null)
-const announcementVisible = ref(false)
 
 // ==================== Banner Carousel ====================
 const {
@@ -244,18 +240,9 @@ const loadLatestPosts = async () => {
 }
 
 // ==================== Lifecycle ====================
-const showAnnouncementIfNeeded = () => {
-  const announcement = appStore.config?.announcement as HomeAnnouncement | undefined
-  if (announcement && shouldShow(announcement)) {
-    activeAnnouncement.value = announcement
-    announcementVisible.value = true
-  }
-}
-
 onMounted(async () => {
   await appStore.loadConfig()
   await Promise.all([loadBanners(), loadLatestPosts()])
-  showAnnouncementIfNeeded()
 })
 
 onUnmounted(() => {
