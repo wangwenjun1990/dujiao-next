@@ -90,6 +90,7 @@
         class="border-t pt-8 flex flex-col md:flex-row items-center justify-between gap-4 text-xs text-muted-foreground">
         <div class="space-y-1 text-center md:text-left">
           <p>&copy; {{ currentYear }} {{ brandSiteName }}. {{ t('footer.rights') }}</p>
+          <!--
           <p class="flex items-center justify-center gap-1 md:justify-start">
             <a
               href="https://github.com/dujiao-next"
@@ -104,6 +105,7 @@
               <span>Dujiao-Next</span>
             </a>
           </p>
+          -->
         </div>
         <div class="flex flex-col items-center gap-2 md:items-end">
           <div class="flex flex-wrap items-center gap-x-4 gap-y-1 justify-center md:justify-end">
