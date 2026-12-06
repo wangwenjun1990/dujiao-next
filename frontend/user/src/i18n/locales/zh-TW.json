@@ -1,4 +1,18 @@
 {
+  "nest": {
+    "welcome": "歡迎來到 {name}",
+    "heroTitle": "給數位生活，",
+    "heroAccent": "添一點新可能。",
+    "heroDescription": "發現適合你的數位好物，讓靈感、效率和日常生活，輕鬆連結。",
+    "browse": "逛逛小店",
+    "selfService": "自助選購",
+    "orderTracking": "隨時查單",
+    "digitalDelivery": "線上交付",
+    "catalogTitle": "發現好物",
+    "productCount": "共 {count} 件商品",
+    "asideNote": "慢慢逛，找到適合你的那一款。",
+    "bannerSlide": "切換至第 {number} 張橫幅"
+  },
   "redemption": {
     "title": "訂閱開通",
     "deliveryHint": "卡密交付後，仍須完成下方操作才能開通訂閱。",

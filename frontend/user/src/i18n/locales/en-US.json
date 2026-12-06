@@ -1,4 +1,18 @@
 {
+  "nest": {
+    "welcome": "Welcome to {name}",
+    "heroTitle": "A little more possibility,",
+    "heroAccent": "for your digital day.",
+    "heroDescription": "Find your next digital favorite. Bring inspiration, productivity, and everyday life a little closer.",
+    "browse": "Explore the shop",
+    "selfService": "Self-service shopping",
+    "orderTracking": "Track your orders",
+    "digitalDelivery": "Digital delivery",
+    "catalogTitle": "Find your next favorite",
+    "productCount": "{count} products",
+    "asideNote": "Take your time. Find something that feels right for you.",
+    "bannerSlide": "Show banner {number}"
+  },
   "redemption": {
     "title": "Activate subscription",
     "deliveryHint": "After voucher delivery, complete the steps below to activate your subscription.",

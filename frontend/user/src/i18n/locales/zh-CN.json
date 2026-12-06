@@ -1,4 +1,18 @@
 {
+  "nest": {
+    "welcome": "欢迎来到 {name}",
+    "heroTitle": "给数字生活，",
+    "heroAccent": "添一点新可能。",
+    "heroDescription": "发现适合你的数字好物，让灵感、效率和日常生活，轻松连接。",
+    "browse": "逛逛小店",
+    "selfService": "自助选购",
+    "orderTracking": "随时查单",
+    "digitalDelivery": "在线交付",
+    "catalogTitle": "发现好物",
+    "productCount": "共 {count} 件商品",
+    "asideNote": "慢慢逛，找到适合你的那一款。",
+    "bannerSlide": "切换到第 {number} 张横幅"
+  },
   "redemption": {
     "title": "订阅开通",
     "deliveryHint": "卡密已交付后，还需完成下方操作才能开通订阅。",
