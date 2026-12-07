@@ -8,11 +8,38 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dujiao-next/internal/logger"
 	"github.com/dujiao-next/internal/modules/redemption/contract"
 	"github.com/google/uuid"
 )
 
 var _ contract.Provider = (*CorouterAdapter)(nil)
+
+// Log allowlisted metadata only. Provider messages, paths, headers, bodies and
+// transport error strings can contain credentials and must never reach logs.
+func logCorouterRedemptionFailure(path, reason string, response *http.Response, code *int, timedOut bool) {
+	if !strings.HasPrefix(path, "/recharge/sessions/") {
+		return
+	}
+	var operation string
+	switch {
+	case strings.HasSuffix(path, "/submit"):
+		operation = "submit"
+	case strings.HasSuffix(path, "/status"):
+		operation = "status"
+	default:
+		return
+	}
+	fields := []any{"operation", operation, "reason", reason, "timeout", timedOut}
+	if response != nil {
+		fields = append(fields, "upstream_http_status", response.StatusCode,
+			"cloudflare_challenge", strings.EqualFold(response.Header.Get("Cf-Mitigated"), "challenge"))
+	}
+	if code != nil {
+		fields = append(fields, "upstream_code", *code)
+	}
+	logger.Errorw("corouter_redemption_failed", fields...)
+}
 
 func (*CorouterAdapter) RedemptionVouchers(payload string) []string {
 	var keys []string
@@ -98,24 +125,34 @@ func (a *CorouterAdapter) CheckRedemptionAccount(ctx context.Context, credential
 
 func (a *CorouterAdapter) SubmitRedemption(ctx context.Context, sessionID, token, key, credential string) (*contract.Progress, error) {
 	var data contract.Progress
-	err := a.requestWithHeaders(ctx, http.MethodPost, "/recharge/sessions/"+url.PathEscape(sessionID)+"/submit", map[string]string{"session_payload": credential}, &data, map[string]string{"X-Recharge-Token": token, "Idempotency-Key": key})
+	path := "/recharge/sessions/" + url.PathEscape(sessionID) + "/submit"
+	err := a.requestWithHeaders(ctx, http.MethodPost, path, map[string]string{"session_payload": credential}, &data, map[string]string{"X-Recharge-Token": token, "Idempotency-Key": key})
 	if err != nil {
 		return nil, redemptionError(err)
 	}
 	if data.OrderNo == "" || data.Status == "" {
+		logCorouterRedemptionFailure(path, "missing_submit_progress", nil, nil, false)
 		return nil, contract.ErrUnavailable
+	}
+	if data.Status == "failed" {
+		logCorouterRedemptionFailure(path, "recharge_failed", nil, nil, false)
 	}
 	return &data, nil
 }
 
 func (a *CorouterAdapter) RedemptionStatus(ctx context.Context, sessionID, token string) (*contract.Progress, error) {
 	var data contract.Progress
-	err := a.requestWithHeaders(ctx, http.MethodGet, "/recharge/sessions/"+url.PathEscape(sessionID)+"/status", nil, &data, map[string]string{"X-Recharge-Token": token})
+	path := "/recharge/sessions/" + url.PathEscape(sessionID) + "/status"
+	err := a.requestWithHeaders(ctx, http.MethodGet, path, nil, &data, map[string]string{"X-Recharge-Token": token})
 	if err != nil {
 		return nil, redemptionError(err)
 	}
 	if data.Status == "" {
+		logCorouterRedemptionFailure(path, "missing_status_progress", nil, nil, false)
 		return nil, contract.ErrUnavailable
+	}
+	if data.Status == "failed" {
+		logCorouterRedemptionFailure(path, "recharge_failed", nil, nil, false)
 	}
 	data.Percent = max(0, min(100, data.Percent))
 	return &data, nil

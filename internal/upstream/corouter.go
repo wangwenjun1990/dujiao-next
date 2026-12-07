@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"hash/fnv"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -79,11 +80,13 @@ func (a *CorouterAdapter) requestWithHeaders(ctx context.Context, method, path s
 	if body != nil {
 		raw, err = json.Marshal(body)
 		if err != nil {
+			logCorouterRedemptionFailure(path, "invalid_request", nil, nil, false)
 			return errors.New("invalid corouter request")
 		}
 	}
 	req, err := http.NewRequestWithContext(ctx, method, a.baseURL+path, bytes.NewReader(raw))
 	if err != nil {
+		logCorouterRedemptionFailure(path, "invalid_request", nil, nil, false)
 		return errors.New("invalid corouter request")
 	}
 	req.Header.Set("Authorization", "Bearer "+a.token)
@@ -96,11 +99,15 @@ func (a *CorouterAdapter) requestWithHeaders(ctx context.Context, method, path s
 	}
 	response, err := a.client.Do(req)
 	if err != nil {
+		var netErr net.Error
+		timedOut := errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &netErr) && netErr.Timeout())
+		logCorouterRedemptionFailure(path, "request_failed", nil, nil, timedOut)
 		return errors.New("corouter request outcome unknown; inspect provider card keys before retrying")
 	}
 	defer response.Body.Close()
 	data, err := io.ReadAll(io.LimitReader(response.Body, (2<<20)+1))
 	if err != nil || len(data) > 2<<20 {
+		logCorouterRedemptionFailure(path, "invalid_response_body", response, nil, false)
 		return errors.New("invalid corouter response; outcome may be unknown")
 	}
 	var envelope struct {
@@ -108,12 +115,15 @@ func (a *CorouterAdapter) requestWithHeaders(ctx context.Context, method, path s
 		Data json.RawMessage `json:"data"`
 	}
 	if json.Unmarshal(data, &envelope) != nil || envelope.Code == nil {
+		logCorouterRedemptionFailure(path, "invalid_envelope", response, nil, false)
 		return errors.New("invalid corouter response; outcome may be unknown")
 	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 || *envelope.Code != 0 {
+		logCorouterRedemptionFailure(path, "api_rejected", response, envelope.Code, false)
 		return &corouterAPIError{status: response.StatusCode, code: *envelope.Code}
 	}
 	if len(envelope.Data) == 0 || string(envelope.Data) == "null" || json.Unmarshal(envelope.Data, out) != nil {
+		logCorouterRedemptionFailure(path, "invalid_response_data", response, envelope.Code, false)
 		return errors.New("invalid corouter response data; outcome may be unknown")
 	}
 	return nil
