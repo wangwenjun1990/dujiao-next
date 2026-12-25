@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	mappingdomain "github.com/dujiao-next/internal/modules/catalog/mapping/domain"
+	siteconnectioncontract "github.com/dujiao-next/internal/modules/siteconnection/contract"
 
 	productcontract "github.com/dujiao-next/internal/modules/catalog/product/contract"
 
@@ -233,6 +234,7 @@ type CreateProductRequest struct {
 	MinPurchaseQuantity *int                     `json:"min_purchase_quantity"`
 	MaxPurchaseQuantity *int                     `json:"max_purchase_quantity"`
 	StockDisplayMode    string                   `json:"stock_display_mode"`
+	GPTConnectionID     uint                     `json:"gpt_connection_id"`
 	FulfillmentType     string                   `json:"fulfillment_type"`
 	ManualStockTotal    *int                     `json:"manual_stock_total"`
 	SKUs                []ProductSKURequest      `json:"skus"`
@@ -350,6 +352,7 @@ func toCreateProductInput(req *CreateProductRequest) (productwrite.CreateProduct
 		MinPurchaseQuantity:     req.MinPurchaseQuantity,
 		MaxPurchaseQuantity:     req.MaxPurchaseQuantity,
 		StockDisplayMode:        req.StockDisplayMode,
+		GPTConnectionID:         req.GPTConnectionID,
 		FulfillmentType:         req.FulfillmentType,
 		ManualStockTotal:        req.ManualStockTotal,
 		SKUs:                    skus,
@@ -627,6 +630,16 @@ func (h *AdminProductHandler) applyUpstreamDisplayTypes(products []productdomain
 			continue
 		}
 		p := &products[idx]
+		if siteconnectioncontract.UsesLocalCatalog(mp.Connection) {
+			// GPT 商品的库存由本地 SKU 管理，后台编辑页不能被上游缺货覆盖。
+			p.IsGPTAPI = strings.EqualFold(strings.TrimSpace(mp.Connection.Protocol), constants.ConnectionProtocolGPTAPI)
+			p.FulfillmentType = constants.FulfillmentTypeManual
+			if p.IsGPTAPI {
+				p.MaxPurchaseQuantity = 1
+			}
+			p.ManualStockTotal = productdomain.ActiveSKUStock(p.SKUs)
+			continue
+		}
 
 		displayType := mp.UpstreamFulfillmentType
 		if displayType != constants.FulfillmentTypeAuto {

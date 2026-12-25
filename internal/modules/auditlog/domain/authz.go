@@ -27,3 +27,29 @@ type AuthzAuditLog struct {
 func (AuthzAuditLog) TableName() string {
 	return "authz_audit_logs"
 }
+
+// UpstreamRequestLog stores one outbound HTTP attempt for seven-day diagnostics.
+type UpstreamRequestLog struct {
+	ID                          uint   `gorm:"primarykey" json:"id"`
+	RequestID                   string `gorm:"type:varchar(64);uniqueIndex;not null" json:"request_id"`
+	ConnectionID                uint   `gorm:"index;not null" json:"connection_id"`
+	ConnectionName              string `gorm:"type:varchar(100)" json:"connection_name"`
+	Protocol                    string `gorm:"type:varchar(20);index" json:"protocol"`
+	MerchantCardID              uint   `gorm:"index" json:"merchant_card_id"`
+	MerchantCardLast4           string `gorm:"type:char(4)" json:"merchant_card_last4"`
+	MerchantCardNumberEncrypted string `gorm:"type:text" json:"-"`
+
+	Method          string    `gorm:"type:varchar(16);index" json:"method"`
+	URL             string    `gorm:"type:text" json:"url"`
+	RequestHeaders  string    `gorm:"type:text" json:"request_headers"`
+	RequestBody     string    `gorm:"type:text" json:"request_body"`
+	StatusCode      int       `gorm:"index" json:"status_code"`
+	ResponseHeaders string    `gorm:"type:text" json:"response_headers"`
+	ResponseBody    string    `gorm:"type:text" json:"response_body"`
+	DurationMS      int64     `json:"duration_ms"`
+	Attempt         int       `json:"attempt"`
+	Error           string    `gorm:"type:text" json:"error"`
+	CreatedAt       time.Time `gorm:"index" json:"created_at"`
+}
+
+func (UpstreamRequestLog) TableName() string { return "upstream_request_logs" }

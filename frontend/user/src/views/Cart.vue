@@ -63,7 +63,7 @@
               </div>
 
               <div class="mt-auto flex flex-wrap items-end justify-between gap-3 pt-3">
-                <div class="flex items-center rounded-full bg-secondary p-1">
+                <div v-if="!item.isGPTAPI" class="flex items-center rounded-full bg-secondary p-1">
                   <button
                     type="button"
                     class="flex h-8 w-8 items-center justify-center rounded-full transition-colors hover:bg-card disabled:opacity-30"

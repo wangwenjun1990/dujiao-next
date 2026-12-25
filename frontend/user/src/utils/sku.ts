@@ -121,6 +121,14 @@ export const formatSkuSpecValues = (specValues: unknown, locale?: string) => {
   if (isLocalizedObject(normalizedSpecValues)) {
     return resolveLocalizedText(normalizedSpecValues, locale)
   }
+  const spec = normalizedSpecValues as Record<string, unknown>
+  if (spec.plan_id && spec.currency && typeof spec.region_code === 'string' && /^(PH|CL|US|EG)$/.test(spec.region_code)) {
+    const label = resolveLocalizedText(Object.fromEntries(SUPPORTED_LOCALES.map(code => [code, spec[code]])), locale)
+    const region = typeof Intl.DisplayNames === 'function'
+      ? new Intl.DisplayNames(localeFallbacks(locale)[0], { type: 'region' }).of(spec.region_code)
+      : spec.region_code
+    return [label || spec.plan_id, region, spec.currency].join(' · ')
+  }
   const entries = Object.entries(normalizedSpecValues as Record<string, unknown>)
     .map(([key, value]) => {
       const normalizedValue = normalizeSpecValue(value, locale)

@@ -629,6 +629,7 @@ export const adminAPI = {
   getCardSecretTemplate: () => api.get('/admin/card-secrets/template'),
   // Site Connections
   getSiteConnections: (params?: Record<string, unknown>) => api.get('/admin/site-connections', { params }),
+  getUpstreamRequestLogs: (params?: Record<string, unknown>) => api.get('/admin/upstream-request-logs', { params }),
   getSiteConnection: (id: number) => api.get(`/admin/site-connections/${id}`),
   createSiteConnection: (data: Partial<AdminSiteConnection>) => api.post('/admin/site-connections', data),
   updateSiteConnection: (id: number, data: Partial<AdminSiteConnection>) => api.put(`/admin/site-connections/${id}`, data),
@@ -636,6 +637,17 @@ export const adminAPI = {
   pingSiteConnection: (id: number) => api.post(`/admin/site-connections/${id}/ping`),
   updateSiteConnectionStatus: (id: number, data: { is_active?: boolean; status?: string }) => api.put(`/admin/site-connections/${id}/status`, data),
   reapplyConnectionMarkup: (id: number) => api.post(`/admin/site-connections/${id}/reapply-markup`),
+  // GPT API merchant card pool
+  getGPTCards: () => api.get('/admin/gpt-cards'),
+  getGPTCardExchangeRate: () => api.get('/admin/gpt-card-exchange-rate'),
+  updateGPTCardExchangeRate: (cnyPerUsdt: string, safetyReserve: string) => api.put('/admin/gpt-card-exchange-rate', { cny_per_usdt: cnyPerUsdt, safety_reserve_usdt: safetyReserve }),
+  getGPTCard: (id: number) => api.get('/admin/gpt-cards/' + id),
+  createGPTCard: (data: Record<string, unknown>) => api.post('/admin/gpt-cards', data),
+  updateGPTCard: (id: number, data: Record<string, unknown>) => api.patch('/admin/gpt-cards/' + id, data),
+  updateGPTCardBalance: (id: number, balance: string) => api.put(`/admin/gpt-cards/${id}/balance`, { balance_usdt: balance }),
+  getPendingGPTCardReservations: () => api.get('/admin/gpt-card-reservations/pending'),
+  reconcileGPTCardReservation: (orderId: number, charged: boolean, actualAmount?: string) => api.post(`/admin/gpt-card-reservations/${orderId}/reconcile`, { charged, actual_amount_usdt: actualAmount ?? '0' }),
+  deleteGPTCard: (id: number) => api.delete('/admin/gpt-cards/' + id),
   // Product Mappings
   getProductMappings: (params?: Record<string, unknown>) => api.get('/admin/product-mappings', { params }),
   getProductMapping: (id: number) => api.get(`/admin/product-mappings/${id}`),

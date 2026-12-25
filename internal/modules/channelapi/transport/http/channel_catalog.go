@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	mappingdomain "github.com/dujiao-next/internal/modules/catalog/mapping/domain"
+	siteconnectioncontract "github.com/dujiao-next/internal/modules/siteconnection/contract"
 
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
 
@@ -542,6 +543,10 @@ func (h *Handler) applyUpstreamMappings(products []productdomain.Product) map[ui
 	for i := range mappings {
 		m := &mappings[i]
 		mappingByProduct[m.LocalProductID] = m
+		if siteconnectioncontract.UsesLocalCatalog(m.Connection) {
+			ftMap[m.LocalProductID] = constants.FulfillmentTypeManual
+			continue
+		}
 		mappingIDs = append(mappingIDs, m.ID)
 		ft := m.UpstreamFulfillmentType
 		if ft != constants.FulfillmentTypeAuto {
@@ -557,11 +562,12 @@ func (h *Handler) applyUpstreamMappings(products []productdomain.Product) map[ui
 		}
 	}
 
-	skuMappings, err := h.SKUMappingRepo.ListByProductMappingIDs(mappingIDs)
-	if err != nil {
-		logger.Warnw("channel_catalog_list_sku_mappings", "error", err)
-		setProductsUnlimited(products, ftMap)
-		return ftMap
+	var skuMappings []mappingdomain.SKUMapping
+	if len(mappingIDs) > 0 {
+		skuMappings, err = h.SKUMappingRepo.ListByProductMappingIDs(mappingIDs)
+		if err != nil {
+			logger.Warnw("channel_catalog_list_sku_mappings", "error", err)
+		}
 	}
 
 	// 按 productMappingID 分桶
@@ -582,6 +588,17 @@ func (h *Handler) applyUpstreamMappings(products []productdomain.Product) map[ui
 		if mapping == nil {
 			// 无 mapping：写无限库存
 			writeProductStock(p, displayType, -1)
+			continue
+		}
+		if siteconnectioncontract.UsesLocalCatalog(mapping.Connection) {
+			// GPT API does not expose inventory. Keep the local SKU inventory and
+			// expose the product as manual stock to downstream channel clients.
+			p.ManualStockTotal = productdomain.ActiveSKUStock(p.SKUs)
+			p.MaxPurchaseQuantity = 1
+			continue
+		}
+		if err != nil {
+			setProductsUnlimited(products[i:i+1], ftMap)
 			continue
 		}
 

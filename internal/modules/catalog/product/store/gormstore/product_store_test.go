@@ -785,3 +785,49 @@ func TestProductRepositoryListUpdatedAfterNormalizesCursorTimezone(t *testing.T)
 	}
 	t.Fatalf("product updated after a non-UTC cursor must be included, cursor=%q rows=%d", cursorStr, len(rows))
 }
+
+func TestStockFilterChoosesOnlyOneSourceForMappedProducts(t *testing.T) {
+	repo, db := setupProductStoreTest(t)
+	for _, tc := range []struct {
+		slug, protocol, status string
+		local, remote          int
+		enabled                bool
+	}{
+		{"gpt-normal", "gpt-api", "normal", 4, -1, true},
+		{"gpt-low", "gpt-api", "low", 0, 9, true},
+		{"gpt-off", "gpt-api", "low", -1, -1, false},
+		{"gpt-unlimited", " GPT-API ", "unlimited", -1, 0, true},
+		{"remote-normal", "dujiao-next", "normal", 0, 9, true},
+		{"remote-unlimited", "dujiao-next", "unlimited", 1, -1, true},
+	} {
+		product := createManualProduct(t, repo, tc.slug, 21, 0, 0)
+		product.FulfillmentType = constants.FulfillmentTypeUpstream
+		product.IsMapped = true
+		if err := repo.Update(product); err != nil {
+			t.Fatal(err)
+		}
+		sku := createManualSKU(t, db, product.ID, "one", tc.local, 0, 0, tc.enabled)
+		conn := siteconnectiondomain.Connection{Protocol: tc.protocol}
+		if err := db.Create(&conn).Error; err != nil {
+			t.Fatal(err)
+		}
+		m := mappingdomain.Mapping{ConnectionID: conn.ID, LocalProductID: product.ID, UpstreamProductID: product.ID}
+		if err := db.Create(&m).Error; err != nil {
+			t.Fatal(err)
+		}
+		sm := mappingdomain.SKUMapping{ProductMappingID: m.ID, LocalSKUID: sku.ID, UpstreamStock: tc.remote}
+		if err := db.Create(&sm).Error; err != nil {
+			t.Fatal(err)
+		}
+		for _, status := range []string{"low", "normal", "unlimited"} {
+			var count int64
+			q := db.Model(&productdomain.Product{}).Where("products.id = ?", product.ID)
+			if err := applyStockStatusFilter(q, status, 5).Count(&count).Error; err != nil {
+				t.Fatal(err)
+			}
+			if (count == 1) != (status == tc.status) {
+				t.Errorf("%s: filter %s returned %d, wanted only %s", tc.slug, status, count, tc.status)
+			}
+		}
+	}
+}

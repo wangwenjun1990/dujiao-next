@@ -134,6 +134,97 @@ func TestPollUpstreamStatus_FulfilledMappedToDelivered(t *testing.T) {
 }
 
 // 巡检必须覆盖全部 accepted 采购单，而不是只看最新的一页。
+func TestPollUpstreamStatus_GPTAPITaskCompletion(t *testing.T) {
+	db := setupProcurementTestDB(t)
+
+	order := createProcTestOrder(t, db, "PROC-GPT-POLL-001", constants.OrderStatusFulfilling, constants.FulfillmentTypeUpstream)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/api/v1/orders/task-uuid" {
+			t.Fatalf("unexpected request %s %s", r.Method, r.URL.Path)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true,"task":{"id":"task-uuid","status":"succeeded"}}`))
+	}))
+	defer server.Close()
+
+	connSvc := newTestSiteConnectionService(db, "test-key", t.TempDir())
+	conn, err := connSvc.Create(siteconnectionapp.CreateInput{
+		Name: "gpt-api-poll", BaseURL: server.URL, ApiKey: "key",
+		Protocol: constants.ConnectionProtocolGPTAPI,
+	})
+	if err != nil {
+		t.Fatalf("create GPT API connection: %v", err)
+	}
+
+	proc := createTestProcurementOrder(t, db, conn.ID, order.ID, order.OrderNo, constants.ProcurementStatusAccepted)
+	if err := db.Model(proc).Update("upstream_order_no", "task-uuid").Error; err != nil {
+		t.Fatal(err)
+	}
+
+	if err := newTestProcurementService(db, connSvc).PollUpstreamStatus(proc.ID); err != nil {
+		t.Fatalf("PollUpstreamStatus: %v", err)
+	}
+
+	var updatedProc ProcurementOrder
+	if err := db.First(&updatedProc, proc.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if updatedProc.Status != constants.ProcurementStatusFulfilled {
+		t.Fatalf("procurement status = %q, want %q", updatedProc.Status, constants.ProcurementStatusFulfilled)
+	}
+	var updatedOrder orderdomain.Order
+	if err := db.First(&updatedOrder, order.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if updatedOrder.Status != constants.OrderStatusDelivered {
+		t.Fatalf("order status = %q, want %q", updatedOrder.Status, constants.OrderStatusDelivered)
+	}
+}
+
+func TestPollUpstreamStatus_GPTAPIProcessingRequeuesQuickly(t *testing.T) {
+	db := setupProcurementTestDB(t)
+	order := createProcTestOrder(t, db, "PROC-GPT-POLL-PENDING-001", constants.OrderStatusFulfilling, constants.FulfillmentTypeUpstream)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/orders/task-uuid" {
+			t.Fatalf("unexpected request path %s", r.URL.Path)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true,"task":{"id":"task-uuid","status":"processing"}}`))
+	}))
+	defer server.Close()
+
+	connSvc := newTestSiteConnectionService(db, "test-key", t.TempDir())
+	conn, err := connSvc.Create(siteconnectionapp.CreateInput{
+		Name: "gpt-api-poll", BaseURL: server.URL, ApiKey: "key",
+		Protocol: constants.ConnectionProtocolGPTAPI,
+	})
+	if err != nil {
+		t.Fatalf("create GPT API connection: %v", err)
+	}
+	proc := createTestProcurementOrder(t, db, conn.ID, order.ID, order.OrderNo, constants.ProcurementStatusAccepted)
+	if err := db.Model(proc).Update("upstream_order_no", "task-uuid").Error; err != nil {
+		t.Fatal(err)
+	}
+
+	queue := &recordingEnqueuer{}
+	if err := newTestProcurementServiceWithQueue(db, connSvc, queue).PollUpstreamStatus(proc.ID); err != nil {
+		t.Fatalf("PollUpstreamStatus: %v", err)
+	}
+	if len(queue.polled) != 1 || queue.polled[0] != proc.ID {
+		t.Fatalf("queued poll IDs = %v, want [%d]", queue.polled, proc.ID)
+	}
+	if len(queue.pollDelays) != 1 || queue.pollDelays[0] != 10*time.Second {
+		t.Fatalf("queued poll delays = %v, want [10s]", queue.pollDelays)
+	}
+	var updatedProc ProcurementOrder
+	if err := db.First(&updatedProc, proc.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if updatedProc.RetryCount != 1 {
+		t.Fatalf("retry count = %d, want 1", updatedProc.RetryCount)
+	}
+}
+
 func TestSyncAcceptedOrders_WalksAllPages(t *testing.T) {
 	db := setupProcurementTestDB(t)
 	var calls atomic.Int64
@@ -164,13 +255,21 @@ func TestSyncAcceptedOrders_WalksAllPages(t *testing.T) {
 	}
 }
 
-type recordingEnqueuer struct{ submitted []uint }
+type recordingEnqueuer struct {
+	submitted  []uint
+	polled     []uint
+	pollDelays []time.Duration
+}
 
 func (r *recordingEnqueuer) EnqueueSubmit(id uint, _ time.Duration) error {
 	r.submitted = append(r.submitted, id)
 	return nil
 }
-func (r *recordingEnqueuer) EnqueuePoll(uint, time.Duration) error { return nil }
+func (r *recordingEnqueuer) EnqueuePoll(id uint, delay time.Duration) error {
+	r.polled = append(r.polled, id)
+	r.pollDelays = append(r.pollDelays, delay)
+	return nil
+}
 
 // 入队失败（如 Redis 重启）留下的 pending 采购单必须被巡检补投，否则订单永远不发货。
 func TestSyncAcceptedOrders_RequeuesStalledSubmissions(t *testing.T) {

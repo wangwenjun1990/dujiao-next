@@ -126,9 +126,12 @@ export function useCart() {
 
   const hasItemStockSnapshot = (item: CartItem) => Boolean(String(item.skuStockSnapshotAt || '').trim())
 
+  const isGPTPostPaymentItem = (item: CartItem) => item.isGPTAPI === true
+
   const shouldEnforceItemStock = (item: CartItem) => {
     if (item.skuStockQuantityHidden === true) return false
     if (item.fulfillmentType === 'auto') return true
+    if (isGPTPostPaymentItem(item)) return true
     if (item.fulfillmentType === 'upstream') return true
     if (item.fulfillmentType !== 'manual') return false
     if (!hasItemStockSnapshot(item)) return false
@@ -144,6 +147,11 @@ export function useCart() {
       return item.skuStockStatus === 'out_of_stock' ? 0 : null
     }
     if (!shouldEnforceItemStock(item)) return null
+    if (isGPTPostPaymentItem(item)) {
+      const total = normalizeManualStockTotal(item.skuManualStockTotal)
+      if (total === -1) return null
+      return total
+    }
     if (item.fulfillmentType === 'upstream') {
       const upstreamStock = Number(item.skuUpstreamStock ?? 0)
       if (upstreamStock === -1) return null

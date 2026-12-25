@@ -4,6 +4,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/dujiao-next/internal/constants"
 	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
 
 	procurementcontract "github.com/dujiao-next/internal/modules/procurement/contract"
@@ -21,6 +22,13 @@ type Store struct {
 var _ procurementcontract.Repository = (*Store)(nil)
 
 func New(db *gorm.DB) *Store { return &Store{db: db} }
+
+// UnconfirmedGPTCharges 只允许核对未取得任务号、且已退出请求流程的采购单。
+func UnconfirmedGPTCharges(tx *gorm.DB) *gorm.DB {
+	return tx.Model(&procurementdomain.Order{}).
+		Where("deleted_at IS NULL AND gpt_card_id > 0 AND COALESCE(upstream_order_no, '') = ''").
+		Where("status IN ?", []string{constants.ProcurementStatusRejected, constants.ProcurementStatusFailed, constants.ProcurementStatusCanceled})
+}
 
 func (s *Store) GetByID(id uint) (*procurementdomain.Order, error) {
 	var order procurementdomain.Order

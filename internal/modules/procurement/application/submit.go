@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"strconv"
@@ -9,9 +10,13 @@ import (
 	"time"
 
 	"github.com/dujiao-next/internal/constants"
+	appcrypto "github.com/dujiao-next/internal/crypto"
 	"github.com/dujiao-next/internal/logger"
 	procurementcontract "github.com/dujiao-next/internal/modules/procurement/contract"
 	procurementdomain "github.com/dujiao-next/internal/modules/procurement/domain"
+	"github.com/dujiao-next/internal/shared/gptregion"
+	"github.com/dujiao-next/internal/shared/money"
+	"github.com/shopspring/decimal"
 )
 
 // SubmitToUpstream Worker 调用：向上游站点提交采购单
@@ -23,7 +28,6 @@ func (s *Service) SubmitToUpstream(procurementOrderID uint) error {
 	if procOrder == nil {
 		return procurementcontract.ErrNotFound
 	}
-
 	// 校验状态
 	if procOrder.Status != "pending" && procOrder.Status != "failed" {
 		return procurementcontract.ErrStatusInvalid
@@ -60,22 +64,123 @@ func (s *Service) SubmitToUpstream(procurementOrderID uint) error {
 		return nil // 永久性错误，不重试
 	}
 	item := localOrder.Items[0]
-
-	// 查找 SKU 映射
-	upstreamSKUID, found, err := s.skuMapRepo.FindUpstreamSKUID(item.SKUID)
-	if err != nil {
-		s.markProcurementError(procOrder, fmt.Sprintf("lookup sku mapping failed: %v", err))
-		return fmt.Errorf("lookup sku mapping: %w", err)
+	isGPTAPI := procOrder.Connection != nil && strings.EqualFold(strings.TrimSpace(procOrder.Connection.Protocol), constants.ConnectionProtocolGPTAPI)
+	upstreamSKUID := item.SKUID
+	if !isGPTAPI {
+		var found bool
+		upstreamSKUID, found, err = s.skuMapRepo.FindUpstreamSKUID(item.SKUID)
+		if err != nil {
+			s.markProcurementError(procOrder, fmt.Sprintf("lookup sku mapping failed: %v", err))
+			return fmt.Errorf("lookup sku mapping: %w", err)
+		}
+		if !found {
+			s.rejectProcurement(procOrder, fmt.Sprintf("no sku mapping for local sku %d", item.SKUID))
+			return nil
+		}
 	}
-	if !found {
-		s.rejectProcurement(procOrder, fmt.Sprintf("no sku mapping for local sku %d", item.SKUID))
-		return nil // 永久性错误，不重试
+	var selectedGPTCardID uint
+	var selectedGPTCardLast4 string
+	var planID, region, currency string
+	requestStarted := false
+	defer func() {
+		if selectedGPTCardID > 0 && s.gptCards != nil && !requestStarted {
+			if releaseErr := s.gptCards.ReleaseOrderReservation(procOrder.ID); releaseErr != nil {
+				logger.Warnw("gpt_card_reservation_cleanup_failed", "card_id", selectedGPTCardID, "error", releaseErr)
+			}
+		}
+	}()
+
+	// GPT API subscriptions are intentionally submitted only after the shopper
+	// has paid and supplied their session. Merchant-owned card details are
+	// selected here and never accepted from the storefront form.
+	if isGPTAPI {
+		if procOrder.Connection.Status == constants.ConnectionStatusDisabled {
+			return s.handleSubmitFailure(procOrder, connection, "GPT connection disabled", false)
+		}
+		if s.gptCards == nil {
+			return s.handleSubmitFailure(procOrder, connection, "GPT card pool is not configured", false)
+		}
+		sessionValue, ok := item.ManualFormSubmissionJSON["session_cipher"]
+		if !ok || sessionValue == nil {
+			s.markProcurementError(procOrder, "waiting for customer session")
+			return nil
+		}
+		var valid bool
+		planID, region, currency, valid = gptregion.Plan(item.SKUSnapshot)
+		if !valid || !item.CostPrice.IsPositive() || item.Quantity != 1 || len(localOrder.Items) != 1 {
+			return s.handleSubmitFailure(procOrder, connection, "invalid GPT SKU snapshot", false)
+		}
+		setting, rateErr := s.gptCards.GetExchangeRate()
+		if rateErr != nil || !setting.CNYPerUSDT.IsPositive() {
+			return s.handleSubmitFailure(procOrder, connection, "CNY/USDT exchange rate is not configured", false)
+		}
+		expectedCharge := money.FromDecimal(item.CostPrice.Div(setting.CNYPerUSDT).Round(2))
+		if !expectedCharge.IsPositive() {
+			return s.handleSubmitFailure(procOrder, connection, "invalid GPT SKU cost", false)
+		}
+		reservationAmount := money.FromDecimal(expectedCharge.Add(setting.SafetyReserve))
+		card, reservationStatus, cardErr := s.gptCards.ReserveForOrder(procOrder.ID, reservationAmount, expectedCharge, region)
+		if cardErr != nil {
+			return fmt.Errorf("load GPT card: %w", cardErr)
+		}
+		if card == nil {
+			return s.handleSubmitFailure(procOrder, connection, "no eligible GPT card for the selected region and required balance", false)
+		}
+		if reservationStatus != "reserved" {
+			logger.Warnw("gpt_card_duplicate_submission_blocked", "procurement_order_id", procOrder.ID, "reservation_status", reservationStatus)
+			return nil
+		}
+		selectedGPTCardID = card.ID
+		number, month, year, cvc, cardErr := s.gptCards.Decrypt(card)
+		if cardErr != nil {
+			return s.handleSubmitFailure(procOrder, connection, "invalid GPT card credentials", false)
+		}
+		// 上游协议使用 month 和 year 字段。
+		// 上游账户积分余额与这张支付卡的资料是两套独立数据。
+		raw, ok := sessionValue.(string)
+		if !ok || strings.TrimSpace(raw) == "" {
+			return s.handleSubmitFailure(procOrder, connection, "invalid session", false)
+		}
+		plain, decryptErr := appcrypto.Decrypt(s.secretKey, raw)
+		if decryptErr != nil {
+			return s.handleSubmitFailure(procOrder, connection, "invalid session", false)
+		}
+		var session map[string]any
+		if err := json.Unmarshal([]byte(plain), &session); err != nil || len(session) == 0 {
+			return s.handleSubmitFailure(procOrder, connection, "invalid session JSON", false)
+		}
+		proxyValue, _ := item.ManualFormSubmissionJSON["proxy_cipher"].(string)
+		item.ManualFormSubmissionJSON = map[string]any{"session_json": session}
+		upstreamMonth, _ := strconv.Atoi(month)
+		upstreamYear, _ := strconv.Atoi(year)
+		upstreamYear %= 100
+		item.ManualFormSubmissionJSON["card"] = map[string]any{"number": number, "month": upstreamMonth, "year": upstreamYear, "cvc": cvc}
+		if len(number) >= 4 {
+			selectedGPTCardLast4 = number[len(number)-4:]
+		}
+		saved, saveErr := s.procRepo.UpdateStatus(procOrder.ID, procOrder.Status, procOrder.Status, map[string]any{
+			"gpt_card_id": card.ID, "gpt_exchange_rate": setting.CNYPerUSDT, "upstream_currency": currency,
+			"gpt_charge_usdt": expectedCharge, "gpt_charge_estimated": true,
+		})
+		if saveErr != nil || !saved {
+			return saveErr
+		}
+		if strings.TrimSpace(proxyValue) != "" {
+			proxy, proxyErr := appcrypto.Decrypt(s.secretKey, proxyValue)
+			if proxyErr != nil {
+				return s.handleSubmitFailure(procOrder, connection, "invalid proxy", false)
+			}
+			item.ManualFormSubmissionJSON["proxy"] = proxy
+		}
 	}
 
 	// 构建上游请求
 	req := procurementcontract.CreateOrderRequest{
-		SKUID:             upstreamSKUID,
+		SKUID:     upstreamSKUID,
+		GPTPlanID: planID, GPTRegion: region, GPTCurrency: currency,
 		Quantity:          item.Quantity,
+		MerchantCardID:    selectedGPTCardID,
+		MerchantCardLast4: selectedGPTCardLast4,
 		DownstreamOrderNo: localOrder.OrderNo,
 		TraceID:           procOrder.TraceID,
 		CallbackURL:       connection.CallbackURL(),
@@ -89,30 +194,81 @@ func (s *Service) SubmitToUpstream(procurementOrderID uint) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
+	if isGPTAPI {
+		started, beginErr := s.gptCards.BeginReservation(procOrder.ID)
+		if beginErr != nil {
+			return fmt.Errorf("begin GPT card reservation: %w", beginErr)
+		}
+		// 只有成功取得预占的提交者可以处理后续资金状态。
+		requestStarted = true
+		if !started {
+			return nil
+		}
+	}
 	resp, err := connection.CreateOrder(ctx, req)
 	if err != nil {
+		if isGPTAPI {
+			return s.handleSubmitFailure(procOrder, connection, fmt.Sprintf("upstream request result unknown; reservation retained: %v", err), false)
+		}
 		return s.handleSubmitFailure(procOrder, connection, fmt.Sprintf("upstream request error: %v", err), true)
 	}
-
 	if !resp.OK {
-		retryable := isRetryableErrorCode(resp.ErrorCode)
 		errMsg := resp.ErrorMessage
 		if errMsg == "" {
 			errMsg = resp.ErrorCode
 		}
-		return s.handleSubmitFailure(procOrder, connection, errMsg, retryable)
+		if isGPTAPI {
+			if errMsg == "" {
+				errMsg = "upstream rejected order"
+			}
+			// 先记录拒绝，再释放预占，避免补投任务重复下单。
+			rejectErr := s.handleSubmitFailure(procOrder, connection, errMsg, false)
+			if disableErr := s.gptCards.DisableAndReleaseOrderReservation(procOrder.ID, errMsg); disableErr != nil {
+				return fmt.Errorf("disable GPT card and release: %w", disableErr)
+			}
+			return rejectErr
+		}
+		return s.handleSubmitFailure(procOrder, connection, errMsg, isRetryableErrorCode(resp.ErrorCode))
+	}
+	// 采购已经受理，本地状态同步失败不能触发重复下单。
+	markLocalOrderAccepted := func(now time.Time) {
+		if localOrder.Status != constants.OrderStatusPaid || s.orderLifecycle == nil {
+			return
+		}
+		if err := s.orderLifecycle.MarkUpstreamAccepted(localOrder.ID, localOrder.ParentID, now); err != nil {
+			logger.Errorw("procurement_sync_accepted_status_failed", "local_order_id", localOrder.ID, "error", err)
+		}
+	}
+	buildUpstreamFields := func(now time.Time) map[string]interface{} {
+		fields := map[string]interface{}{
+			"upstream_order_id": resp.OrderID,
+			"upstream_order_no": strings.TrimSpace(resp.OrderNo),
+			"updated_at":        now,
+		}
+		if amount := strings.TrimSpace(resp.Amount); amount != "" {
+			parsed, parseErr := decimal.NewFromString(amount)
+			if parseErr != nil {
+				logger.Warnw("procurement_upstream_amount_ignored", "upstream_order_no", strings.TrimSpace(resp.OrderNo))
+			} else {
+				fields["upstream_amount"] = parsed.Round(2).StringFixed(2)
+			}
+		}
+		if currency := strings.TrimSpace(resp.Currency); currency != "" {
+			fields["upstream_currency"] = currency
+		}
+		if amountMinor := strings.TrimSpace(resp.AmountMinor); amountMinor != "" {
+			fields["upstream_amount_minor"] = amountMinor
+		}
+		return fields
 	}
 
 	// 成功：更新状态，重置 retry_count 用于轮询阶段
 	now := time.Now()
-	upstreamFields := map[string]interface{}{
-		"upstream_order_id": resp.OrderID,
-		"upstream_order_no": resp.OrderNo,
-		"upstream_amount":   resp.Amount,
-		"upstream_currency": resp.Currency,
-		"updated_at":        now,
-	}
+	upstreamFields := buildUpstreamFields(now)
 	updates := maps.Clone(upstreamFields)
+	if selectedGPTCardID > 0 {
+		updates["gpt_card_id"] = selectedGPTCardID
+	}
 	updates["error_message"] = ""
 	updates["retry_count"] = 0
 	accepted, err := s.procRepo.UpdateStatus(procOrder.ID, procOrder.Status, constants.ProcurementStatusAccepted, updates)
@@ -129,16 +285,20 @@ func (s *Service) SubmitToUpstream(procurementOrderID uint) error {
 		"upstream_order_no", resp.OrderNo,
 	)
 
-	// 更新本地订单状态为 fulfilling。
-	// shortcut: 本地订单写入不做比较后再写，回调恰好落在上一步与这一步之间时仍可能回退为 fulfilling；
-	// 窗口仅两条语句，需要时给订单仓储加带前置状态的更新。
-	_ = s.orderRepo.UpdateStatus(localOrder.ID, constants.OrderStatusFulfilling, map[string]interface{}{
-		"updated_at": now,
-	})
+	markLocalOrderAccepted(now)
+	if isGPTAPI {
+		if holdErr := s.gptCards.AcceptReservation(procOrder.ID); holdErr != nil {
+			logger.Errorw("gpt_card_accept_reservation_failed", "procurement_order_id", procOrder.ID, "error", holdErr)
+		}
+	}
 
-	// 入队轮询任务（30s 延迟，作为回调的 fallback）
+	// 入队结果轮询任务，作为回调的 fallback。
 	if s.queue != nil {
-		_ = s.queue.EnqueuePoll(procOrder.ID, 30*time.Second)
+		pollDelay := 30 * time.Second
+		if procOrder.Connection != nil && strings.EqualFold(strings.TrimSpace(procOrder.Connection.Protocol), constants.ConnectionProtocolGPTAPI) {
+			pollDelay = 5 * time.Second
+		}
+		_ = s.queue.EnqueuePoll(procOrder.ID, pollDelay)
 	}
 
 	return nil

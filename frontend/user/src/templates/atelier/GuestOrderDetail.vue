@@ -71,7 +71,8 @@
           </div>
         </section>
 
-        <AtelierOrderBody
+      <GPTSessionForm :order="order" guest :guest-auth="auth" @submitted="debouncedLoadOrder()" />
+      <AtelierOrderBody
           :order="order"
           :status-label="statusLabel"
           :status-variant="statusVariant"
@@ -115,11 +116,12 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import AtelierOrderBody from './components/AtelierOrderBody.vue'
 import { useGuestOrderDetail } from '../../composables/useGuestOrderDetail'
+import GPTSessionForm from '../../components/GPTSessionForm.vue'
 
 const { t } = useI18n()
 
 const {
-  order, authError, auth, viewState, handleAuthSubmit, clearAuth,
+  order, authError, auth, viewState, handleAuthSubmit, clearAuth, debouncedLoadOrder,
   fulfillmentDownloading, handleDownloadFulfillment,
   statusLabel, statusVariant, fulfillmentTypeLabelText, fulfillmentStatusLabelText,
   formatDate, getLocalizedText, formatMoney, formatDiscountMoney, hasDiscountAmount,

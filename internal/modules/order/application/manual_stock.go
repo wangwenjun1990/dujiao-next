@@ -17,6 +17,13 @@ type manualStockSummary struct {
 	ByLegacyProduct map[uint]int
 }
 
+// 库存来源随订单保存，支付、取消和重开时不依赖当前的商品映射。
+func usesLocalSKUStock(item orderdomain.OrderItem) bool {
+	kind := strings.TrimSpace(item.FulfillmentType)
+	return kind == constants.FulfillmentTypeManual ||
+		(kind == constants.FulfillmentTypeUpstream && item.SKUSnapshotJSON["local_stock"] == true)
+}
+
 func summarizeManualStockItems(items []orderdomain.OrderItem) manualStockSummary {
 	result := manualStockSummary{
 		BySKU:           make(map[uint]int),
@@ -24,7 +31,7 @@ func summarizeManualStockItems(items []orderdomain.OrderItem) manualStockSummary
 		ByLegacyProduct: make(map[uint]int),
 	}
 	for _, item := range items {
-		if strings.TrimSpace(item.FulfillmentType) != constants.FulfillmentTypeManual {
+		if !usesLocalSKUStock(item) {
 			continue
 		}
 		if item.ProductID == 0 || item.Quantity <= 0 {

@@ -8,6 +8,8 @@ import (
 	"github.com/dujiao-next/internal/constants"
 	"github.com/dujiao-next/internal/logger"
 	procurementcontract "github.com/dujiao-next/internal/modules/procurement/contract"
+	"github.com/dujiao-next/internal/shared/money"
+	"github.com/shopspring/decimal"
 )
 
 // HandleUpstreamCallback 处理上游回调通知
@@ -33,6 +35,54 @@ func (s *Service) HandleUpstreamCallback(procurementOrderID uint, upstreamStatus
 		return nil
 	}
 
+	updates := map[string]interface{}{"updated_at": now}
+	reason := "upstream canceled order"
+	if procOrder.GPTCardID != 0 {
+		if s.gptCards == nil {
+			return fmt.Errorf("GPT card pool is not configured")
+		}
+		if detail := fulfillment; detail != nil {
+			if detail.FailureReason != "" {
+				reason = detail.FailureReason
+			}
+			if detail.Currency != "" {
+				procOrder.UpstreamCurrency = detail.Currency
+				updates["upstream_currency"] = detail.Currency
+			}
+			if detail.AmountMinor != "" {
+				procOrder.UpstreamAmountMinor = detail.AmountMinor
+				updates["upstream_amount_minor"] = detail.AmountMinor
+			}
+			if amount, err := decimal.NewFromString(detail.Amount); err == nil && amount.IsPositive() {
+				procOrder.UpstreamAmount = money.FromDecimal(amount)
+				updates["upstream_amount"] = procOrder.UpstreamAmount
+			}
+		}
+		switch upstreamStatus {
+		case "delivered", "completed", "fulfilled":
+			// 非美元没有实际 USDT 扣款信息，使用预占时保存的预计成本。
+			actual := money.FromDecimal(decimal.Zero)
+			if strings.EqualFold(procOrder.UpstreamCurrency, "USD") {
+				actual = procOrder.UpstreamAmount
+				if minor, err := decimal.NewFromString(procOrder.UpstreamAmountMinor); err == nil && minor.IsPositive() && minor.IsInteger() {
+					actual = money.FromDecimal(minor.Shift(-2))
+				}
+			}
+			if actual.IsPositive() {
+				updates["gpt_charge_usdt"] = actual
+				updates["gpt_charge_estimated"] = false
+			}
+			if err := s.gptCards.SettleOrderReservation(procOrder.ID, actual); err != nil {
+				return err
+			}
+		case "canceled":
+			if err := s.gptCards.DisableAndReleaseOrderReservation(procOrder.ID, reason); err != nil {
+				return err
+			}
+			updates["error_message"] = reason
+		}
+	}
+
 	switch upstreamStatus {
 	case "delivered", "completed", "fulfilled":
 		// 先在一个事务里复核本地订单、写交付记录并置为已交付（幂等），再推进采购单状态；
@@ -52,9 +102,6 @@ func (s *Service) HandleUpstreamCallback(procurementOrderID uint, upstreamStatus
 		}
 
 		// 更新采购单状态
-		updates := map[string]interface{}{
-			"updated_at": now,
-		}
 		if fulfillment != nil {
 			updates["upstream_payload"] = fulfillment.Payload
 		}
@@ -66,7 +113,6 @@ func (s *Service) HandleUpstreamCallback(procurementOrderID uint, upstreamStatus
 			// 回调与轮询/巡检并发：已由另一路径完成交付，避免重复通知
 			return nil
 		}
-
 		if !delivered {
 			// 本地订单已全额退款或取消：上游货已到但不能再发给买家。
 			// 交付内容只留在采购单上，交给管理员人工处理（向上游申请退款等）。
@@ -123,9 +169,6 @@ func (s *Service) HandleUpstreamCallback(procurementOrderID uint, upstreamStatus
 		)
 
 	case "canceled":
-		updates := map[string]interface{}{
-			"updated_at": now,
-		}
 		canceled, err := s.procRepo.UpdateStatus(procOrder.ID, procOrder.Status, constants.ProcurementStatusCanceled, updates)
 		if err != nil {
 			return fmt.Errorf("update procurement status: %w", err)
@@ -135,7 +178,7 @@ func (s *Service) HandleUpstreamCallback(procurementOrderID uint, upstreamStatus
 		}
 
 		// 回退本地订单状态并通知管理员
-		s.rollbackLocalOrderOnProcurementFailure(procOrder, "upstream canceled order")
+		s.rollbackLocalOrderOnProcurementFailure(procOrder, reason)
 
 		logger.Infow("procurement_order_canceled_by_upstream",
 			"procurement_order_id", procOrder.ID,

@@ -53,3 +53,20 @@ func ShouldEnforceManualSKUStock(product *Product, sku *ProductSKU) bool {
 	}
 	return hasMultipleActiveSKUs(product)
 }
+
+// ActiveSKUStock 汇总启用 SKU 的本地可售库存。没有可用规格时库存为零。
+func ActiveSKUStock(skus []ProductSKU) int {
+	total := 0
+	for _, sku := range skus {
+		if !sku.IsActive {
+			continue
+		}
+		if sku.ManualStockTotal == constants.ManualStockUnlimited {
+			return constants.ManualStockUnlimited
+		}
+		if sku.ManualStockTotal > 0 {
+			total += sku.ManualStockTotal
+		}
+	}
+	return total
+}

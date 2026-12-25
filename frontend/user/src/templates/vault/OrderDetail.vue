@@ -46,6 +46,7 @@
         </div>
       </div>
 
+      <GPTSessionForm :order="order" @submitted="debouncedLoadOrder()" />
       <VaultOrderBody
         :order="order"
         variant="user"
@@ -63,6 +64,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import VaultOrderBody from './components/VaultOrderBody.vue'
 import { useOrderDetail } from '../../composables/useOrderDetail'
+import GPTSessionForm from '../../components/GPTSessionForm.vue'
 
 const { t } = useI18n()
 

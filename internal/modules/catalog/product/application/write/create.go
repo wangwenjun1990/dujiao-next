@@ -45,7 +45,11 @@ func (s *WriteService) Create(input CreateProductInput) (*productdomain.Product,
 		return nil, productcontract.ErrProductPurchaseInvalid
 	}
 	fulfillmentType := productdomain.NormalizeFulfillmentType(input.FulfillmentType)
-	if fulfillmentType == "" {
+	isGPT := input.GPTConnectionID != 0
+	if isGPT {
+		fulfillmentType = constants.FulfillmentTypeUpstream
+	}
+	if fulfillmentType == "" || (fulfillmentType == constants.FulfillmentTypeUpstream && !isGPT) {
 		return nil, productcontract.ErrFulfillmentInvalid
 	}
 
@@ -69,6 +73,12 @@ func (s *WriteService) Create(input CreateProductInput) (*productdomain.Product,
 	if input.MinPurchaseQuantity != nil {
 		minPurchaseQuantity = productdomain.NormalizePurchaseQuantityLimit(*input.MinPurchaseQuantity)
 	}
+	if isGPT {
+		maxPurchaseQuantity = 1
+		if len(input.SKUs) == 0 {
+			return nil, productcontract.ErrProductSKUInvalid
+		}
+	}
 	if minPurchaseQuantity > 0 && maxPurchaseQuantity > 0 && minPurchaseQuantity > maxPurchaseQuantity {
 		return nil, productcontract.ErrProductPurchaseLimitInvalid
 	}
@@ -89,11 +99,17 @@ func (s *WriteService) Create(input CreateProductInput) (*productdomain.Product,
 			return nil, productcontract.ErrProductSKUInvalid
 		}
 		var normalizeErr error
-		normalizedSKUs, priceAmount, manualStockTotal, normalizeErr = s.normalizeProductSKUInputs(input.SKUs, fulfillmentType, nil)
+		normalizedSKUs, priceAmount, manualStockTotal, normalizeErr = s.normalizeProductSKUInputs(input.SKUs, fulfillmentType, isGPT, nil)
 		if normalizeErr != nil {
 			return nil, normalizeErr
 		}
 		costPriceAmount = minActiveCostPrice(normalizedSKUs)
+		if isGPT {
+			costPriceAmount, err = normalizeGPTSKUs(normalizedSKUs)
+			if err != nil {
+				return nil, err
+			}
+		}
 	}
 	paymentChannelIDs, err := s.filterAvailablePaymentChannelIDs(input.PaymentChannelIDs)
 	if err != nil {
@@ -101,6 +117,7 @@ func (s *WriteService) Create(input CreateProductInput) (*productdomain.Product,
 	}
 
 	product := productdomain.Product{
+		IsMapped:             isGPT,
 		CategoryID:           input.CategoryID,
 		Slug:                 input.Slug,
 		SeoMetaJSON:          jsonmap.JSON(input.SeoMetaJSON),
@@ -141,6 +158,14 @@ func (s *WriteService) Create(input CreateProductInput) (*productdomain.Product,
 		cardSecretRepo := repositories.CardSecrets
 		if err := productRepo.Create(&product); err != nil {
 			return err
+		}
+		if isGPT {
+			if repositories.BindGPTConnection == nil {
+				return productcontract.ErrFulfillmentInvalid
+			}
+			if err := repositories.BindGPTConnection(product.ID, input.GPTConnectionID); err != nil {
+				return err
+			}
 		}
 		if len(normalizedSKUs) > 0 {
 			if err := s.applyProductSKUsWithStockGuard(skuRepo, cardSecretRepo, product.ID, fulfillmentType, normalizedSKUs); err != nil {

@@ -222,10 +222,13 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
     return integerValue
   }
 
+  const isGPTPostPaymentProduct = () => product.value?.is_gpt_api === true
+
   const shouldEnforceSkuStock = (sku: any) => {
     if (!sku) return false
     if (sku?.stock_quantity_hidden === true || product.value?.stock_quantity_hidden === true) return false
     if (product.value?.fulfillment_type === 'auto') return true
+    if (isGPTPostPaymentProduct()) return true
     if (product.value?.fulfillment_type === 'upstream') return true
     if (product.value?.fulfillment_type !== 'manual') return false
     const total = normalizeManualStockTotal(sku?.manual_stock_total)
@@ -442,6 +445,7 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
     maxPurchaseQuantity: normalizeOptionalLimitNumber(product.value.max_purchase_quantity) ?? undefined,
     purchaseType: product.value.purchase_type,
     fulfillmentType: product.value.fulfillment_type,
+    isGPTAPI: product.value.is_gpt_api === true,
     manualFormSchema: product.value.manual_form_schema || {},
     paymentChannelIds: Array.isArray(product.value.payment_channel_ids) && product.value.payment_channel_ids.length > 0 ? product.value.payment_channel_ids : undefined,
     quantity: quantity.value,
@@ -450,6 +454,10 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
   const addToCart = () => {
     if (!product.value) return
     if (!canPurchase.value) return
+    if (cartStore.items.length && (product.value.is_gpt_api || cartStore.items.some(item => item.isGPTAPI))) {
+      purchaseWarning.value = t('checkout.gptSingleOnly')
+      return
+    }
     purchaseWarning.value = ''
     if (requiresLogin.value) {
       router.push(`/auth/login?redirect=${encodeURIComponent(route.fullPath)}`)

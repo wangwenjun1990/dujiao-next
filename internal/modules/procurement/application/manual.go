@@ -24,6 +24,15 @@ func (s *Service) RetryManual(id uint) error {
 		return procurementcontract.ErrStatusInvalid
 	}
 
+	if procOrder.GPTCardID != 0 && s.gptCards != nil {
+		allowed, err := s.gptCards.CanRetryReservation(procOrder.ID)
+		if err != nil {
+			return err
+		}
+		if !allowed {
+			return procurementcontract.ErrStatusInvalid
+		}
+	}
 	now := time.Now()
 	updates := map[string]interface{}{
 		"retry_count":   0,
@@ -59,6 +68,15 @@ func (s *Service) CancelManual(id uint) error {
 		return procurementcontract.ErrNotFound
 	}
 
+	if procOrder.GPTCardID != 0 && s.gptCards != nil {
+		allowed, err := s.gptCards.CanRetryReservation(procOrder.ID)
+		if err != nil {
+			return err
+		}
+		if !allowed {
+			return procurementcontract.ErrStatusInvalid
+		}
+	}
 	switch procOrder.Status {
 	case constants.ProcurementStatusPending, constants.ProcurementStatusFailed, constants.ProcurementStatusRejected:
 		// 尚未在上游成单，可直接本地取消
@@ -74,13 +92,22 @@ func (s *Service) CancelManual(id uint) error {
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
-		if err := connection.CancelOrder(ctx, procOrder.UpstreamOrderID); err != nil {
+		var cancelErr error
+		if procOrder.UpstreamOrderID != 0 {
+			cancelErr = connection.CancelOrder(ctx, procOrder.UpstreamOrderID)
+		} else if byNo, ok := connection.(procurementcontract.UpstreamOrderCancelByNoConnection); ok {
+			cancelErr = byNo.CancelOrderByNo(ctx, procOrder.UpstreamOrderNo)
+		} else {
+			cancelErr = fmt.Errorf("upstream order cancellation requires a supported string order ID: %w", procurementcontract.ErrUpstreamCancelRefused)
+		}
+		if cancelErr != nil {
 			logger.Warnw("procurement_cancel_upstream_failed",
 				"procurement_order_id", procOrder.ID,
 				"upstream_order_id", procOrder.UpstreamOrderID,
-				"error", err,
+				"upstream_order_no", procOrder.UpstreamOrderNo,
+				"error", cancelErr,
 			)
-			return fmt.Errorf("cancel upstream order: %w", err)
+			return fmt.Errorf("cancel upstream order: %w", cancelErr)
 		}
 	default:
 		return procurementcontract.ErrStatusInvalid

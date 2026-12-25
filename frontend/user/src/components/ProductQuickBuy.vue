@@ -220,6 +220,7 @@
                   @click="selectedSkuId = normalizeSkuId(sku.id)"
                 >
                   <span>{{ skuDisplayText(sku) }}</span>
+                  <span v-if="product?.is_gpt_api" class="text-sm tabular-nums">{{ formatPrice(sku.price_amount, siteCurrency) }}</span>
                   <span
                     v-if="!isSkuPurchasable(sku)"
                     class="ml-1 text-[10px] opacity-70"
@@ -244,7 +245,7 @@
             </div>
 
             <!-- Quantity -->
-            <div class="mb-4 flex items-center gap-3">
+            <div v-if="!product?.is_gpt_api" class="mb-4 flex items-center gap-3">
               <span class="text-xs font-medium text-muted-foreground">{{ t('quickBuy.quantity') }}</span>
               <div class="flex items-center rounded-lg border overflow-hidden">
                 <button
@@ -726,6 +727,10 @@ onBeforeUnmount(() => {
 
 const handleAddToCart = () => {
   if (!props.product || !canPurchase.value) return
+  if (cartStore.items.length && (props.product.is_gpt_api || cartStore.items.some(item => item.isGPTAPI))) {
+    purchaseWarning.value = t('checkout.gptSingleOnly')
+    return
+  }
   purchaseWarning.value = ''
 
   const sku = selectedSku.value
@@ -779,6 +784,7 @@ const handleAddToCart = () => {
     maxPurchaseQuantity: normalizeOptionalLimitNumber(props.product.max_purchase_quantity) ?? undefined,
     purchaseType: props.product.purchase_type,
     fulfillmentType: props.product.fulfillment_type,
+    isGPTAPI: props.product.is_gpt_api === true,
     manualFormSchema: props.product.manual_form_schema || {},
     paymentChannelIds: Array.isArray(props.product.payment_channel_ids) && props.product.payment_channel_ids.length > 0 ? props.product.payment_channel_ids : undefined,
     quantity: 1,
@@ -833,6 +839,7 @@ const handleBuyNow = () => {
     maxPurchaseQuantity: normalizeOptionalLimitNumber(props.product.max_purchase_quantity) ?? undefined,
     purchaseType: props.product.purchase_type,
     fulfillmentType: props.product.fulfillment_type,
+    isGPTAPI: props.product.is_gpt_api === true,
     manualFormSchema: props.product.manual_form_schema || {},
     paymentChannelIds: Array.isArray(props.product.payment_channel_ids) && props.product.payment_channel_ids.length > 0 ? props.product.payment_channel_ids : undefined,
     quantity: quantity.value,

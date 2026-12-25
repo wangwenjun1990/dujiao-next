@@ -5,12 +5,12 @@ import { useCartStore, type CartItem } from '../stores/cart'
 import { useBuyNowStore } from '../stores/buyNow'
 import { useAppStore } from '../stores/app'
 import { useUserAuthStore } from '../stores/userAuth'
-import { guestOrderAPI, userOrderAPI, walletAPI, type CaptchaPayload } from '../api'
+import { productAPI, guestOrderAPI, userOrderAPI, walletAPI, type CaptchaPayload } from '../api'
 import { debounceAsync } from '../utils/debounce'
 import { type PageAlert } from '../utils/alerts'
 import { amountToCents, basisPointsToPercent, centsToAmount, parseInteger, rateToBasisPoints } from '../utils/money'
 import { buildSkuDisplayText, normalizeSkuId } from '../utils/sku'
-import { refreshCartStockSnapshots, cartItemPurchaseLimit as itemPurchaseLimit, cartItemPurchaseMin as itemPurchaseMin } from '../utils/cartStock'
+import { skuCartSnapshot, refreshCartStockSnapshots, cartItemPurchaseLimit as itemPurchaseLimit, cartItemPurchaseMin as itemPurchaseMin } from '../utils/cartStock'
 import { resolveAutoStockLimit } from '../utils/publicStock'
 import { getImageUrl } from '../utils/image'
 import { getAffiliateCode, getAffiliateVisitorKey } from '../utils/affiliate'
@@ -376,6 +376,7 @@ export function useCheckout() {
   const manualFormProducts = computed<ManualFormProduct[]>(() => {
     const grouped = new Map<number, ManualFormProduct>()
     cartItems.value.forEach((item) => {
+      if (item.isGPTAPI) return
       // 按 schema 而非交付类型判断：对接商品对外展示为 auto 时也可能需要交付资料
       const fields = normalizeManualFormSchema(item.manualFormSchema)
       if (fields.length === 0) {
@@ -588,7 +589,41 @@ export function useCheckout() {
     guestTurnstileToken.value = ''
   }
 
+  const gptProduct = ref<any>(null)
+  const gptSingleOnly = computed(() => cartItems.value.some(item => item.isGPTAPI)
+    && (cartItems.value.length !== 1 || cartItems.value[0]?.quantity !== 1))
+  const gptOptions = computed(() => {
+    const current = cartItems.value[0]
+    if (!current?.isGPTAPI || cartItems.value.length !== 1 || current.productId !== gptProduct.value?.id) return []
+    return (gptProduct.value.skus || []).filter((sku: any) => sku.is_active).map((sku: any) => ({
+      id: normalizeSkuId(sku.id),
+      label: buildSkuDisplayText({ specValues: sku.spec_values, locale: appStore.locale, fallback: sku.sku_code }),
+      price: formatPrice(sku.price_amount, siteCurrency.value),
+      disabled: sku.is_sold_out || sku.stock_status === 'out_of_stock',
+      selected: normalizeSkuId(sku.id) === current.skuId,
+    }))
+  })
+  const selectGptSku = (id: number) => {
+    const item = cartItems.value[0]
+    if (!item || submitting.value || syncingStock.value || item.skuId === id) return
+    if (!gptOptions.value.some((option: {id: number; disabled: boolean}) => option.id === id && !option.disabled)) return
+    const sku = gptProduct.value.skus.find((entry: any) => normalizeSkuId(entry.id) === id)
+    if (!sku) return
+    // 作废旧规格仍在途的预览和支付渠道响应。
+    previewRequestId.value++
+    orderPaymentChannelsRequestId.value++
+    preview.value = null
+    previewLoading.value = false
+    orderPaymentChannels.value = []
+    previewError.value = ''
+    error.value = ''
+    const patch = { ...skuCartSnapshot(item, gptProduct.value, sku), skuId: id, quantity: 1 }
+    if (isBuyNowMode.value) buyNowStore.setItem({ ...item, ...patch })
+    else cartStore.patchItem(item.productId, item.skuId, patch)
+  }
+
   const canSubmit = computed(() => {
+    if (gptSingleOnly.value || (cartItems.value[0]?.isGPTAPI && (!preview.value || previewLoading.value))) return false
     if (syncingStock.value) return false
     if (submitting.value) return false
     if (cartItems.value.length === 0) return false
@@ -612,6 +647,7 @@ export function useCheckout() {
   })
 
   const submitBlockedReason = computed(() => {
+    if (gptSingleOnly.value) return t('checkout.gptSingleOnly')
     if (syncingStock.value) return t('checkout.stockSyncing')
     if (cartItems.value.length === 0) return t('checkout.errors.emptyCart')
     if (!manualFormValidation.value.valid) {
@@ -708,18 +744,30 @@ export function useCheckout() {
   const debouncedLoadOrderPaymentChannels = debounceAsync(loadOrderPaymentChannels, 250)
 
   const syncCartStockSnapshots = async () => {
-    if (isBuyNowMode.value) return
-    if (syncingStock.value) return
+    const item = cartItems.value[0]
+    if (syncingStock.value || (isBuyNowMode.value && !item?.isGPTAPI)) return
     syncingStock.value = true
     try {
-      await refreshCartStockSnapshots(cartStore)
+      if (isBuyNowMode.value && item?.slug) {
+        const response = await productAPI.detail(item.slug)
+        gptProduct.value = response.data?.data
+        const current = gptProduct.value?.skus?.find((sku: any) => sku.is_active && normalizeSkuId(sku.id) === item.skuId)
+        if (current && item.productId === gptProduct.value.id && gptProduct.value.is_gpt_api) {
+          buyNowStore.setItem({ ...item, ...skuCartSnapshot(item, gptProduct.value, current) })
+        }
+      } else if (!isBuyNowMode.value) {
+        const products = await refreshCartStockSnapshots(cartStore)
+        if (item?.isGPTAPI) gptProduct.value = products?.get(String(item.slug || '').trim())
+      }
+    } catch {
+      gptProduct.value = null
     } finally {
       syncingStock.value = false
     }
   }
 
   const loadPreview = async () => {
-    if (syncingStock.value) {
+    if (syncingStock.value || gptSingleOnly.value) {
       preview.value = null
       orderPaymentChannels.value = []
       previewError.value = ''
@@ -1036,9 +1084,12 @@ export function useCheckout() {
 
   const hasItemStockSnapshot = (item: CartItem) => Boolean(String(item.skuStockSnapshotAt || '').trim())
 
+  const isGPTPostPaymentItem = (item: CartItem) => item.isGPTAPI === true
+
   const shouldEnforceItemStock = (item: CartItem) => {
     if (item.skuStockQuantityHidden === true) return false
     if (item.fulfillmentType === 'auto') return true
+    if (isGPTPostPaymentItem(item)) return true
     if (item.fulfillmentType === 'upstream') return true
     if (item.fulfillmentType !== 'manual') return false
     if (!hasItemStockSnapshot(item)) return false
@@ -1054,6 +1105,11 @@ export function useCheckout() {
       return item.skuStockStatus === 'out_of_stock' ? 0 : null
     }
     if (!shouldEnforceItemStock(item)) return null
+    if (isGPTPostPaymentItem(item)) {
+      const total = normalizeManualStockTotal(item.skuManualStockTotal)
+      if (total === -1) return null
+      return total
+    }
     if (item.fulfillmentType === 'upstream') {
       const upstreamStock = Number(item.skuUpstreamStock ?? 0)
       if (upstreamStock === -1) return null // 无限库存
@@ -1116,7 +1172,7 @@ export function useCheckout() {
     getImageUrl,
     // mode / items
     isBuyNowMode,
-    cartItems,
+    cartItems, gptOptions, selectGptSku,
     totalItems,
     cartItemKey,
     checkoutItemImage,

@@ -22,6 +22,7 @@ import (
 	dashboardtransport "github.com/dujiao-next/internal/modules/dashboard/transport/http"
 	fulfillmenttransport "github.com/dujiao-next/internal/modules/fulfillment/transport/http"
 	giftcardtransport "github.com/dujiao-next/internal/modules/giftcard/transport/http"
+	gptcardtransport "github.com/dujiao-next/internal/modules/gptcard/transport/http"
 	adminapitokentransport "github.com/dujiao-next/internal/modules/identity/adminapitoken/transport/http"
 	adminauthtransport "github.com/dujiao-next/internal/modules/identity/adminauth/transport/http"
 	adminauthztransport "github.com/dujiao-next/internal/modules/identity/adminauthorization/transport/http"
@@ -199,6 +200,7 @@ func registerAdminRoutes(
 
 	// 采购单管理
 	procurementtransport.RegisterAdminRoutes(authorized, adminProcurementHandler)
+	gptcardtransport.RegisterAdminRoutes(authorized, gptcardtransport.NewAdminHandler(c.GPTCardService))
 
 	// 对账管理
 	reconciliationtransport.RegisterAdminRoutes(paymentProtected, reconciliationtransport.NewAdminHandler(c.ReconciliationService))

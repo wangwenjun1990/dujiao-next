@@ -3,6 +3,8 @@ config.yml
 .idea
 db
 uploads
+data/
+deploy/data/
 *.db
 *.log
 .env
@@ -22,3 +24,5 @@ internal/web/dist/
 # Agents 配置
 .agents/
 skills-lock.json
+# Upstream integration docs
+gpt-doc/

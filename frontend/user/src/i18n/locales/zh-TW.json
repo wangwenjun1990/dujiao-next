@@ -1,4 +1,23 @@
 {
+  "mint": {
+    "heroTitle": "好工具，",
+    "heroAccent": "隨時就緒。",
+    "heroDescription": "依分類挑選數位商品，購買後可在訂單中查看交付進度。"
+  },
+  "nest": {
+    "welcome": "歡迎來到 {name}",
+    "heroTitle": "給數位生活，",
+    "heroAccent": "添一點新可能。",
+    "heroDescription": "發現適合你的數位好物，讓靈感、效率和日常生活，輕鬆連結。",
+    "browse": "逛逛小店",
+    "selfService": "自助選購",
+    "orderTracking": "隨時查單",
+    "digitalDelivery": "線上交付",
+    "catalogTitle": "發現好物",
+    "productCount": "共 {count} 件商品",
+    "asideNote": "慢慢逛，找到適合你的那一款。",
+    "bannerSlide": "切換至第 {number} 張橫幅"
+  },
   "common": {
     "siteName": "Dujiao-Next",
     "loading": "載入中...",
@@ -1208,6 +1227,8 @@
     "minPurchaseNotMet": "該商品單次下單至少需購買 {count} 件"
   },
   "checkout": {
+    "gptRegion": "儲值地區與方案",
+    "gptSingleOnly": "儲值商品需單獨結帳，每次只能購買一件。",
     "title": "訂單結算",
     "subtitle": "確認訂單資訊並提交",
     "empty": "購物車為空",
@@ -1687,6 +1708,21 @@
     "timeTitle": "時間資訊",
     "remarkLabel": "備註",
     "paymentTitle": "支付資訊"
+  },
+  "gptSession": {
+    "title": "提交 ChatGPT Session",
+    "description": "請貼上帳號 Session JSON。需要代理時填寫代理地址。",
+    "openChatGPT": "開啟 ChatGPT",
+    "openChatGPTHint": "先在同一瀏覽器登入要開通的 ChatGPT 帳號，再點擊連結複製完整 Session JSON，返回此處提交。請勿將 Session 分享給他人。",
+    "session": "Session JSON",
+    "proxy": "代理地址（選填）",
+    "submit": "提交開通",
+    "submitting": "正在提交...",
+    "submitted": "已提交",
+    "submittedHint": "本訂單已提交開通申請，無法重複提交。請查看訂單狀態，如開通失敗請聯絡客服。",
+    "invalid": "Session 必須是有效的 JSON 物件。",
+    "failed": "提交失敗，請檢查內容後重試。",
+    "failedOnce": "暫時無法確認提交結果，請重新整理訂單查看狀態或聯絡客服。"
   },
   "orderDetail": {
     "title": "訂單詳情",

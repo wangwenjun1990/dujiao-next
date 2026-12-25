@@ -4,6 +4,7 @@ import (
 	"github.com/dujiao-next/internal/modules/auditlog/contract"
 	"github.com/dujiao-next/internal/modules/auditlog/domain"
 	"github.com/dujiao-next/internal/persistence/gormutil"
+	"time"
 
 	"gorm.io/gorm"
 )
@@ -55,3 +56,57 @@ func (r *AdminLoginStore) List(filter contract.AdminLoginFilter) ([]domain.Admin
 }
 
 var _ contract.AdminLoginRepository = (*AdminLoginStore)(nil)
+
+type UpstreamRequestStore struct{ db *gorm.DB }
+
+func NewUpstreamRequestStore(db *gorm.DB) *UpstreamRequestStore { return &UpstreamRequestStore{db: db} }
+
+func (s *UpstreamRequestStore) Record(item domain.UpstreamRequestLog) error {
+	if err := s.CleanupExpired(); err != nil {
+		return err
+	}
+	return s.db.Create(&item).Error
+}
+
+func (s *UpstreamRequestStore) List(filter contract.UpstreamRequestFilter) ([]domain.UpstreamRequestLog, int64, error) {
+	if err := s.CleanupExpired(); err != nil {
+		return nil, 0, err
+	}
+	query := s.db.Model(&domain.UpstreamRequestLog{}).Where("created_at >= ?", time.Now().Add(-7*24*time.Hour))
+	if filter.ConnectionID > 0 {
+		query = query.Where("connection_id = ?", filter.ConnectionID)
+	}
+	if filter.Status > 0 {
+		query = query.Where("status_code = ?", filter.Status)
+	}
+	if filter.RequestID != "" {
+		query = query.Where("request_id = ?", filter.RequestID)
+	}
+	if filter.From != nil {
+		query = query.Where("created_at >= ?", *filter.From)
+	}
+	if filter.To != nil {
+		query = query.Where("created_at <= ?", *filter.To)
+	}
+	var total int64
+	if err := query.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	page, size := filter.Page, filter.PageSize
+	if page < 1 {
+		page = 1
+	}
+	if size < 1 {
+		size = 20
+	}
+	if size > 100 {
+		size = 100
+	}
+	var items []domain.UpstreamRequestLog
+	err := query.Order("created_at DESC").Offset((page - 1) * size).Limit(size).Find(&items).Error
+	return items, total, err
+}
+
+func (s *UpstreamRequestStore) CleanupExpired() error {
+	return s.db.Where("created_at < ?", time.Now().Add(-7*24*time.Hour)).Delete(&domain.UpstreamRequestLog{}).Error
+}

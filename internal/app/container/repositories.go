@@ -17,6 +17,7 @@ import (
 	downstreamcallbackgormstore "github.com/dujiao-next/internal/modules/downstreamcallback/infrastructure/gormstore"
 	fulfillmentgormstore "github.com/dujiao-next/internal/modules/fulfillment/infrastructure/gormstore"
 	giftcardgormstore "github.com/dujiao-next/internal/modules/giftcard/infrastructure/gormstore"
+	gptcardgormstore "github.com/dujiao-next/internal/modules/gptcard/infrastructure/gormstore"
 	adminstore "github.com/dujiao-next/internal/modules/identity/admin/infrastructure/gormstore"
 	adminapitokenstore "github.com/dujiao-next/internal/modules/identity/adminapitoken/infrastructure/gormstore"
 	emailverificationstore "github.com/dujiao-next/internal/modules/identity/emailverification/infrastructure/gormstore"
@@ -55,6 +56,7 @@ func (c *Container) initRepositories() error {
 	c.CardSecretBatchRepo = cardsecretgormstore.NewBatch(db)
 	c.GiftCardRepo = giftcardgormstore.New(db)
 	c.FulfillmentStore = fulfillmentgormstore.New(db)
+	c.GPTCardRepo = gptcardgormstore.New(db).WithUnconfirmedCharges(procurementgormstore.UnconfirmedGPTCharges)
 	c.ProductRepo = productgormstore.NewProductStore(db)
 	c.ProductSKURepo = productgormstore.NewSKUStore(db)
 	c.CartRepo = cartgormstore.New(db)

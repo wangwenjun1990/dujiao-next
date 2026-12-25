@@ -94,6 +94,7 @@ func (v *publicProductView) toProductResp() productpresenter.Product {
 		StockRangeMax:        productDisplay.RangeMax,
 		StockQuantityHidden:  productDisplay.QuantityHidden,
 		FulfillmentType:      v.Product.FulfillmentType,
+		IsGPTAPI:             v.Product.IsGPTAPI,
 		ManualFormSchema:     v.Product.ManualFormSchemaJSON,
 		ManualStockAvailable: domaincatalog.MaskStockInt(mode, v.ManualStockAvailable),
 		AutoStockAvailable:   domaincatalog.MaskStockInt64(mode, v.AutoStockAvailable),
@@ -142,10 +143,9 @@ func (h *PublicHandler) decoratePublicProduct(product *productdomain.Product, pr
 	}
 
 	item := publicProductView{Product: *product}
-	displayPrice := resolvePublicDisplayPrice(product)
-	displaySKUID := resolvePublicDisplaySKUID(product)
-	item.Product.PriceAmount = displayPrice
 	h.decorateProductStock(product, &item)
+	displaySKUID := resolvePublicDisplaySKUID(&item.Product)
+	item.Product.PriceAmount = resolvePublicDisplayPrice(&item.Product)
 
 	// 获取所有活动规则用于前端展示
 	if promotions != nil {
@@ -290,27 +290,38 @@ func (h *PublicHandler) decoratePublicProductForTenant(
 	return item.toProductResp(), nil
 }
 
-func resolvePublicDisplayPrice(product *productdomain.Product) money.Amount {
+func publicDisplaySKU(product *productdomain.Product) *productdomain.ProductSKU {
 	if product == nil {
-		return money.Amount{}
+		return nil
 	}
-	for _, sku := range product.SKUs {
+	var chosen *productdomain.ProductSKU
+	for i := range product.SKUs {
+		sku := &product.SKUs[i]
 		if !sku.IsActive {
 			continue
 		}
+		if chosen == nil || sku.PriceAmount.LessThan(chosen.PriceAmount.Decimal) {
+			chosen = sku
+		}
+		if !product.IsGPTAPI {
+			break
+		}
+	}
+	return chosen
+}
+
+func resolvePublicDisplayPrice(product *productdomain.Product) money.Amount {
+	if sku := publicDisplaySKU(product); sku != nil {
 		return sku.PriceAmount
+	}
+	if product == nil {
+		return money.Amount{}
 	}
 	return product.PriceAmount
 }
 
 func resolvePublicDisplaySKUID(product *productdomain.Product) uint {
-	if product == nil {
-		return 0
-	}
-	for _, sku := range product.SKUs {
-		if !sku.IsActive {
-			continue
-		}
+	if sku := publicDisplaySKU(product); sku != nil {
 		return sku.ID
 	}
 	return 0

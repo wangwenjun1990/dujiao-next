@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"strings"
 	"time"
 
 	"github.com/dujiao-next/internal/shared/jsonmap"
@@ -41,4 +42,9 @@ type OrderItem struct {
 // TableName 指定表名
 func (OrderItem) TableName() string {
 	return "order_items"
+}
+
+func (item *OrderItem) HasGPTSessionSubmission() bool {
+	cipher, _ := item.ManualFormSubmissionJSON["session_cipher"].(string)
+	return strings.TrimSpace(cipher) != ""
 }

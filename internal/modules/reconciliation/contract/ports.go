@@ -33,6 +33,11 @@ type UpstreamOrderReader interface {
 	Get(ctx context.Context, upstreamOrderID uint) (*UpstreamOrder, error)
 }
 
+// UpstreamOrderByNoReader is optional for protocols whose upstream order IDs are strings.
+type UpstreamOrderByNoReader interface {
+	GetByNo(ctx context.Context, orderNo string) (*UpstreamOrder, error)
+}
+
 type Enqueuer interface {
 	Enqueue(jobID uint) error
 }

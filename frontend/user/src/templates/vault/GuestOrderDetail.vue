@@ -54,6 +54,7 @@
         </div>
       </div>
 
+      <GPTSessionForm :order="order" guest :guest-auth="auth" @submitted="debouncedLoadOrder()" />
       <VaultOrderBody
         :order="order"
         variant="guest"
@@ -72,11 +73,12 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import VaultOrderBody from './components/VaultOrderBody.vue'
 import { useGuestOrderDetail } from '../../composables/useGuestOrderDetail'
+import GPTSessionForm from '../../components/GPTSessionForm.vue'
 
 const { t } = useI18n()
 
 const {
-  order, authError, auth, viewState, handleAuthSubmit, clearAuth,
+  order, authError, auth, viewState, handleAuthSubmit, clearAuth, debouncedLoadOrder,
   fulfillmentDownloading, handleDownloadFulfillment,
   statusLabel, statusVariant, formatDate, formatMoney,
 } = useGuestOrderDetail()

@@ -55,3 +55,13 @@ type AdminLoginRepository interface {
 	Create(log *domain.AdminLoginLog) error
 	List(filter AdminLoginFilter) ([]domain.AdminLoginLog, int64, error)
 }
+
+type UpstreamRequestFilter struct {
+	Page         int
+	PageSize     int
+	ConnectionID uint
+	Status       int
+	RequestID    string
+	From         *time.Time
+	To           *time.Time
+}

@@ -15,6 +15,7 @@ import (
 	resellercontract "github.com/dujiao-next/internal/modules/reseller/contract"
 	resellerdomain "github.com/dujiao-next/internal/modules/reseller/domain"
 	walletcontract "github.com/dujiao-next/internal/modules/wallet/contract"
+	"github.com/dujiao-next/internal/shared/jsonmap"
 )
 
 // Store 是订单应用层所需的完整持久化端口。
@@ -52,6 +53,8 @@ type Store interface {
 	CountPendingMemberByRiskIP(riskIP string) (int64, error)
 	SumPendingGuestQuantityByRiskIP(riskIP string, productIDs []uint) (map[uint]int64, error)
 	UpdateFields(id uint, updates map[string]interface{}) error
+	// ClaimGPTSessionSubmission atomically records the first GPT session submission for an order item.
+	ClaimGPTSessionSubmission(orderID uint, submission jsonmap.JSON) (bool, error)
 	UpdateChildrenStatus(parentID uint, targetStatus string, now time.Time) (int64, error)
 	UpdateFieldsWhereWalletPaid(id uint, updates map[string]interface{}) (int64, error)
 	GetByIDForUpdate(id uint) (*orderdomain.Order, error)

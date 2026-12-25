@@ -7,6 +7,8 @@ import (
 	"time"
 
 	fulfillmentdomain "github.com/dujiao-next/internal/modules/fulfillment/domain"
+	gptapp "github.com/dujiao-next/internal/modules/gptcard/application"
+	gptstore "github.com/dujiao-next/internal/modules/gptcard/infrastructure/gormstore"
 	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
 	ordergormstore "github.com/dujiao-next/internal/modules/order/infrastructure/gormstore"
 
@@ -122,13 +124,20 @@ func createTestProcurementOrder(t *testing.T, db *gorm.DB, connID, localOrderID 
 }
 
 func newTestProcurementService(db *gorm.DB, connections *siteconnectionapp.Service) *procurementapp.Service {
+	return newTestProcurementServiceWithQueue(db, connections, nil)
+}
+
+func newTestProcurementServiceWithQueue(db *gorm.DB, connections *siteconnectionapp.Service, queue procurementcontract.Enqueuer) *procurementapp.Service {
 	orders := ordergormstore.New(db, "test-guest-credential-secret-with-32-bytes")
 	return procurementapp.NewService(procurementapp.Options{
 		Repository:      procurementgormstore.New(db),
+		GPTCards:        gptapp.NewService(gptstore.New(db).WithUnconfirmedCharges(procurementgormstore.UnconfirmedGPTCharges), "test-key"),
+		SecretKey:       "test-key",
 		Orders:          procurementorder.New(orders),
 		ProductMappings: procurementmapping.NewProducts(mappinggormstore.NewMappingStore(db)),
 		SKUMappings:     procurementmapping.NewSKUs(mappinggormstore.NewSKUMappingStore(db)),
 		Connections:     procurementupstream.New(connections),
+		Queue:           queue,
 		OrderLifecycle:  procurementgormstore.NewLifecycle(db, nil, nil, config.EmailConfig{}),
 	})
 }

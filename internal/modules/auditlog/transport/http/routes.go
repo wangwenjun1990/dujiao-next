@@ -5,6 +5,7 @@ import "github.com/gin-gonic/gin"
 func RegisterAdminRoutes(admin gin.IRoutes, handler *AdminHandler) {
 	admin.GET("/authz/audit-logs", handler.ListAuthzAuditLogs)
 	admin.GET("/user-login-logs", handler.GetUserLoginLogs)
+	admin.GET("/upstream-request-logs", handler.ListUpstreamRequestLogs)
 }
 
 func RegisterUserRoutes(user gin.IRoutes, handler *UserHandler) {

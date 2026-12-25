@@ -2,7 +2,7 @@
 import { computed, ref, reactive, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api/admin'
-import type { AdminProduct, AdminCategory, AdminProductSKU, AdminPaymentChannel, LocalizedText } from '@/api/types'
+import type { AdminSiteConnection, AdminProduct, AdminCategory, AdminProductSKU, AdminPaymentChannel, LocalizedText } from '@/api/types'
 import MediaPicker from '@/components/admin/MediaPicker.vue'
 import RichEditor from '@/components/RichEditor.vue'
 // image utils removed - MediaPicker handles image display
@@ -39,6 +39,9 @@ const isEditing = ref(false)
 const originalManualStockTotal = ref<number | null>(null)
 const paymentChannels = ref<AdminPaymentChannel[]>([])
 const editingIsMapped = ref(false)
+const existingGPT = ref(false)
+const gptConnections = ref<AdminSiteConnection[]>([])
+const regionCurrencies: Record<string, string> = { PH: 'PHP', CL: 'CLP', US: 'USD', EG: 'EGP' }
 const initialCategoryID = ref<number | null>(null)
 const newTag = ref('')
 const currentLang = ref('zh-CN')
@@ -151,7 +154,7 @@ const createEmptyLocaleText = () => ({
 const resolveEditableSKURows = (product: AdminProduct): SKUFormItem[] => {
   const rows = Array.isArray(product.skus) ? product.skus : []
   const isSingleSpecMode = rows.length === 1 && String(rows[0]?.sku_code || '').trim().toUpperCase() === 'DEFAULT'
-  if (isSingleSpecMode) return []
+  if (isSingleSpecMode && !product.is_gpt_api) return []
   return rows.map((item: AdminProductSKU) => createSKUFormItem(item))
 }
 
@@ -194,6 +197,7 @@ const form = reactive({
   max_purchase_quantity: '' as number | '',
   stock_display_mode: 'exact',
   fulfillment_type: 'manual',
+  gpt_connection_id: '',
   manual_stock_total: 0,
   skus: [] as SKUFormItem[],
   category_id: null as number | null,
@@ -494,6 +498,26 @@ const addSKU = () => {
   )
 }
 
+const editingIsGPTAPI = computed(() => existingGPT.value || (!isEditing.value && form.fulfillment_type === 'gpt-api'))
+const lockedSKUs = computed(() => editingIsMapped.value && !editingIsGPTAPI.value)
+const gptMinSale = computed(() => {
+  const active = form.skus.filter(sku => sku.is_active)
+  return active.length ? Math.min(...active.map(sku => Number(sku.price_amount))) : 0
+})
+const defaultGPTSKU = computed(() => form.skus.filter(sku => sku.is_active)
+  .sort((a, b) => b.sort_order - a.sort_order || (a.id || Infinity) - (b.id || Infinity))[0])
+
+watch(editingIsGPTAPI, async (active) => {
+  if (!active || isEditing.value) return
+  if (!form.skus.length) addSKU()
+  try {
+    const res = await adminAPI.getSiteConnections({ page_size: 100 })
+    gptConnections.value = (res.data.data || []).filter((item: AdminSiteConnection) => item.protocol === 'gpt-api' && item.status === 'active')
+  } catch (error: any) {
+    notifyError(error?.response?.data?.message || error?.message)
+  }
+})
+
 const removeSKU = (index: number) => {
   form.skus.splice(index, 1)
 }
@@ -533,9 +557,21 @@ const normalizeSKUsForSubmit = () => {
     }
 
     const isActive = Boolean(item.is_active)
-    const manualStockTotal = form.fulfillment_type === 'manual' ? toSafeStockTotal(item.manual_stock_total) : 0
-    const stockUnchanged = item.id > 0 && form.fulfillment_type === 'manual' && manualStockTotal === item.original_manual_stock_total
+    const localStockEnabled = form.fulfillment_type === 'manual' || editingIsGPTAPI.value
+    const manualStockTotal = localStockEnabled ? toSafeStockTotal(item.manual_stock_total) : 0
+    const stockUnchanged = item.id > 0 && localStockEnabled && manualStockTotal === item.original_manual_stock_total
     const specValues = normalizeSpecValues(item.spec_values)
+    if (editingIsGPTAPI.value) {
+      const currency = regionCurrencies[specValues.region_code || '']
+      if (!specValues.plan_id || !currency || !(Number(item.cost_price_amount) > 0)) {
+        throw new Error(t('admin.products.form.gptRequired'))
+      }
+      specValues.currency = currency
+    } else if (!isEditing.value && specValues.region_code && specValues.plan_id) {
+      delete specValues.region_code
+      delete specValues.plan_id
+      delete specValues.currency
+    }
     const skuAffiliateRate = parseOptionalRate(item.affiliate_rate_percent)
     if (skuAffiliateRate !== '' && !isValidAffiliateRate(skuAffiliateRate)) {
       throw new Error(t('admin.products.errors.skuAffiliateRateInvalid', { index: index + 1 }))
@@ -584,6 +620,7 @@ const resetForm = () => {
     max_purchase_quantity: '',
     stock_display_mode: 'exact',
     fulfillment_type: 'manual',
+    gpt_connection_id: '',
     manual_stock_total: 0,
     skus: [],
     category_id: null,
@@ -633,7 +670,8 @@ const populateForm = (product: AdminProduct) => {
     min_purchase_quantity: Number(product.min_purchase_quantity || 0) > 0 ? Math.floor(Number(product.min_purchase_quantity || 0)) : '',
     max_purchase_quantity: Number(product.max_purchase_quantity || 0) > 0 ? Math.floor(Number(product.max_purchase_quantity || 0)) : '',
     stock_display_mode: product.stock_display_mode || 'exact',
-    fulfillment_type: product.fulfillment_type || 'manual',
+    fulfillment_type: existingGPT.value ? 'gpt-api' : product.fulfillment_type || 'manual',
+    gpt_connection_id: '',
     manual_stock_total: resolveManualStockMetrics(product).total,
     skus: resolveEditableSKURows(product),
     category_id: Number(product.category_id || 0) || null,
@@ -661,6 +699,9 @@ const handleSubmit = async () => {
       throw new Error(getCategoryLeafTip())
     }
 
+    if (editingIsGPTAPI.value && ((!isEditing.value && !form.gpt_connection_id) || !form.skus.length)) {
+      throw new Error(t('admin.products.form.gptRequired'))
+    }
     const normalizedSKUs = normalizeSKUsForSubmit()
     const activeSKU = normalizedSKUs.find((item) => item.is_active)
     let effectivePrice = Number(form.price_amount)
@@ -678,7 +719,7 @@ const handleSubmit = async () => {
     const maxPurchaseQuantityValue = Number.isFinite(normalizedMaxPurchaseQuantity) && normalizedMaxPurchaseQuantity > 0
       ? Math.floor(normalizedMaxPurchaseQuantity)
       : 0
-    if (minPurchaseQuantityValue > 0 && maxPurchaseQuantityValue > 0 && minPurchaseQuantityValue > maxPurchaseQuantityValue) {
+    if (!editingIsGPTAPI.value && minPurchaseQuantityValue > 0 && maxPurchaseQuantityValue > 0 && minPurchaseQuantityValue > maxPurchaseQuantityValue) {
       throw new Error(t('admin.products.form.purchaseLimitInvalid'))
     }
     const effectiveManualStockTotal = normalizedSKUs.length
@@ -702,15 +743,16 @@ const handleSubmit = async () => {
       description: form.description,
       content: form.content,
       instructions: form.instructions,
-      price_amount: effectivePrice,
+      price_amount: editingIsGPTAPI.value ? gptMinSale.value : effectivePrice,
       cost_price_amount: effectiveCostPrice,
       images: form.images,
       tags: form.tags,
       purchase_type: form.purchase_type,
-      min_purchase_quantity: minPurchaseQuantityValue,
-      max_purchase_quantity: maxPurchaseQuantityValue,
+      min_purchase_quantity: editingIsGPTAPI.value ? 1 : minPurchaseQuantityValue,
+      max_purchase_quantity: editingIsGPTAPI.value ? 1 : maxPurchaseQuantityValue,
       stock_display_mode: form.stock_display_mode,
-      fulfillment_type: form.fulfillment_type,
+      fulfillment_type: editingIsGPTAPI.value ? 'upstream' : form.fulfillment_type,
+      gpt_connection_id: editingIsGPTAPI.value && !isEditing.value ? Number(form.gpt_connection_id) : undefined,
       manual_stock_total: productStockUnchanged ? undefined : effectiveManualStockTotal,
       skus: normalizedSKUs,
       payment_channel_ids: form.payment_channel_ids.length > 0 ? form.payment_channel_ids : [],
@@ -760,6 +802,7 @@ const loadProduct = async (productId: number, seq: number) => {
     if (seq !== loadSeq) return
     const product = res.data.data
     editingIsMapped.value = Boolean(product.is_mapped)
+    existingGPT.value = product.is_gpt_api === true
     populateForm(product)
     productDraft.markClean()
     if (seq !== loadSeq) return
@@ -791,6 +834,7 @@ watch(
     } else {
       isEditing.value = false
       editingIsMapped.value = false
+      existingGPT.value = false
       resetForm()
       productDraft.markClean()
       void offerProductDraftRestore(productDraftKey(null))
@@ -886,7 +930,9 @@ watch(
           <div class="col-span-1">
             <label class="block text-xs font-medium text-muted-foreground mb-1.5">{{ t('admin.products.form.minPurchaseQuantity') }}</label>
             <Input
-              v-model.number="form.min_purchase_quantity"
+              :model-value="editingIsGPTAPI ? 1 : form.min_purchase_quantity"
+              :disabled="editingIsGPTAPI"
+              @update:model-value="form.min_purchase_quantity = $event === '' ? '' : Number($event)"
               type="number"
               min="1"
               :placeholder="t('admin.products.form.minPurchaseQuantityPlaceholder')"
@@ -897,7 +943,9 @@ watch(
           <div class="col-span-1">
             <label class="block text-xs font-medium text-muted-foreground mb-1.5">{{ t('admin.products.form.maxPurchaseQuantity') }}</label>
             <Input
-              v-model.number="form.max_purchase_quantity"
+              :model-value="editingIsGPTAPI ? 1 : form.max_purchase_quantity"
+              :disabled="editingIsGPTAPI"
+              @update:model-value="form.max_purchase_quantity = $event === '' ? '' : Number($event)"
               type="number"
               min="1"
               :placeholder="t('admin.products.form.maxPurchaseQuantityPlaceholder')"
@@ -929,6 +977,13 @@ watch(
               <SelectContent>
                 <SelectItem value="manual">{{ t('admin.products.fulfillmentType.manual') }}</SelectItem>
                 <SelectItem value="auto">{{ t('admin.products.fulfillmentType.auto') }}</SelectItem>
+                <SelectItem v-if="!isEditing || existingGPT" value="gpt-api">{{ t('admin.products.form.gptType') }}</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select v-if="editingIsGPTAPI && !isEditing" v-model="form.gpt_connection_id">
+              <SelectTrigger class="mt-2 w-full"><SelectValue :placeholder="t('productMappings.import.selectConnectionPlaceholder')" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem v-for="conn in gptConnections" :key="conn.id" :value="String(conn.id)">{{ conn.name }}</SelectItem>
               </SelectContent>
             </Select>
             <p v-if="editingIsMapped" class="mt-1 text-xs text-indigo-600">{{ t('admin.products.mappedFulfillmentLocked') }}</p>
@@ -941,7 +996,7 @@ watch(
               type="number"
               min="-1"
               :placeholder="t('admin.products.form.manualStockTotalPlaceholder')"
-              :disabled="form.skus.length > 0"
+              :disabled="editingIsGPTAPI || form.skus.length > 0"
             />
             <p v-if="form.skus.length > 0" class="mt-1 text-xs text-muted-foreground">
               {{ t('admin.products.form.manualStockTotalSkuTip') }}
@@ -949,7 +1004,7 @@ watch(
             <p v-else class="mt-1 text-xs text-muted-foreground">{{ t('admin.products.form.manualStockTotalTip') }}</p>
           </div>
 
-          <div v-if="form.fulfillment_type === 'manual' || editingIsMapped" class="col-span-1 md:col-span-2 rounded-xl border border-border bg-muted/20 p-4 space-y-4">
+          <div v-if="!editingIsGPTAPI && (form.fulfillment_type === 'manual' || editingIsMapped)" class="col-span-1 md:col-span-2 rounded-xl border border-border bg-muted/20 p-4 space-y-4">
             <div class="flex items-center justify-between">
               <div>
                 <h3 class="text-sm font-semibold text-foreground">{{ t('admin.products.form.manualFormSchemaTitle') }}</h3>
@@ -1043,9 +1098,9 @@ watch(
               <div>
                 <h3 class="text-sm font-semibold text-foreground">{{ t('admin.products.form.skuTitle') }}</h3>
                 <p class="text-xs text-muted-foreground mt-1">{{ t('admin.products.form.skuTip') }}</p>
-                <p v-if="editingIsMapped" class="mt-1 text-xs text-indigo-600">{{ t('admin.products.mappedSkuLocked') }}</p>
+                <p v-if="lockedSKUs" class="mt-1 text-xs text-indigo-600">{{ t('admin.products.mappedSkuLocked') }}</p>
               </div>
-              <Button v-if="!editingIsMapped" type="button" size="sm" variant="outline" @click="addSKU">
+              <Button v-if="!lockedSKUs" type="button" size="sm" variant="outline" @click="addSKU">
                 {{ t('admin.products.form.skuAdd') }}
               </Button>
             </div>
@@ -1057,7 +1112,12 @@ watch(
             <div v-for="(sku, index) in form.skus" :key="`sku-${index}-${sku.id || 0}`" class="rounded-lg border border-border bg-background p-4 space-y-3">
               <div class="flex items-center justify-between">
                 <div class="text-xs font-medium text-muted-foreground">{{ t('admin.products.form.skuItemTitle', { index: index + 1 }) }}</div>
-                <Button v-if="!editingIsMapped" type="button" size="sm" variant="destructive" @click="removeSKU(index)">
+                <Button v-if="editingIsGPTAPI && sku.is_active" type="button" size="sm" variant="outline"
+                  :disabled="sku === defaultGPTSKU"
+                  @click="sku.sort_order = Math.max(...form.skus.map(row => Number(row.sort_order) || 0)) + 1">
+                  {{ t(sku === defaultGPTSKU ? 'admin.products.form.gptDefault' : 'admin.products.form.gptSetDefault') }}
+                </Button>
+                <Button v-if="!lockedSKUs" type="button" size="sm" variant="destructive" @click="removeSKU(index)">
                   {{ t('admin.products.form.skuRemove') }}
                 </Button>
               </div>
@@ -1065,11 +1125,11 @@ watch(
               <div class="grid grid-cols-1 md:grid-cols-6 gap-3">
                 <div class="md:col-span-1">
                   <label class="block text-xs font-medium text-muted-foreground mb-1.5">{{ t('admin.products.form.skuCode') }}</label>
-                  <Input v-model="sku.sku_code" :placeholder="t('admin.products.form.skuCodePlaceholder')" :disabled="editingIsMapped" />
+                  <Input v-model="sku.sku_code" :placeholder="t('admin.products.form.skuCodePlaceholder')" :disabled="lockedSKUs" />
                 </div>
                 <div :class="form.fulfillment_type === 'manual' ? 'md:col-span-1' : 'md:col-span-2'">
                   <label class="block text-xs font-medium text-muted-foreground mb-1.5">{{ t('admin.products.form.skuSpec', { lang: getCurrentLangName() }) }}</label>
-                  <Input v-model="sku.spec_values[currentLang]" :placeholder="t('admin.products.form.skuSpecPlaceholder')" :disabled="editingIsMapped" />
+                  <Input v-model="sku.spec_values[currentLang]" :placeholder="t('admin.products.form.skuSpecPlaceholder')" :disabled="lockedSKUs" />
                 </div>
                 <div class="md:col-span-1">
                   <label class="block text-xs font-medium text-muted-foreground mb-1.5">{{ t('admin.products.form.skuPrice') }}</label>
@@ -1077,10 +1137,11 @@ watch(
                 </div>
                 <div class="md:col-span-1">
                   <label class="block text-xs font-medium text-muted-foreground mb-1.5">{{ t('admin.products.form.skuCostPrice') }}</label>
-                  <Input v-model.number="sku.cost_price_amount" type="number" step="0.01" min="0" :placeholder="t('admin.products.form.skuCostPricePlaceholder')" :disabled="editingIsMapped" />
-                  <p v-if="editingIsMapped" class="mt-1 text-xs text-muted-foreground">{{ t('admin.products.form.costPriceAutoFromUpstream') }}</p>
+                  <Input v-model.number="sku.cost_price_amount" type="number" step="0.01" min="0" :placeholder="t('admin.products.form.skuCostPricePlaceholder')" :disabled="editingIsMapped && !editingIsGPTAPI" />
+                  <p v-if="editingIsGPTAPI" class="mt-1 text-xs text-muted-foreground">{{ t('admin.products.form.gptCostUnavailable') }}</p>
+                  <p v-else-if="editingIsMapped" class="mt-1 text-xs text-muted-foreground">{{ t('admin.products.form.costPriceAutoFromUpstream') }}</p>
                 </div>
-                <div v-if="form.fulfillment_type === 'manual'" class="md:col-span-1">
+                <div v-if="form.fulfillment_type === 'manual' || editingIsGPTAPI" class="md:col-span-1">
                   <label class="block text-xs font-medium text-muted-foreground mb-1.5">{{ t('admin.products.form.skuManualStock') }}</label>
                   <Input v-model.number="sku.manual_stock_total" type="number" min="-1" :placeholder="t('admin.products.form.skuManualStockPlaceholder')" />
                 </div>
@@ -1089,11 +1150,33 @@ watch(
                   <Input v-model.number="sku.affiliate_rate_percent" type="number" min="0" max="100" step="0.01" :placeholder="t('admin.products.form.skuAffiliateRatePlaceholder')" :disabled="form.affiliate_mode === 'disabled'" />
                   <p class="mt-1 text-xs text-muted-foreground">{{ t('admin.products.form.skuAffiliateRateTip') }}</p>
                 </div>
+                <template v-if="editingIsGPTAPI">
+                  <div class="md:col-span-1">
+                    <label class="block text-xs font-medium text-muted-foreground mb-1.5">{{ t('admin.products.form.gptPlanId') }}</label>
+                    <Input v-model="sku.spec_values.plan_id" placeholder="plus" />
+                  </div>
+                  <div class="md:col-span-1">
+                    <label class="block text-xs font-medium text-muted-foreground mb-1.5">{{ t('admin.products.form.gptRegion') }}</label>
+                    <Select v-model="sku.spec_values.region_code">
+                      <SelectTrigger><SelectValue :placeholder="t('admin.products.form.gptRegionPlaceholder')" /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="PH">{{ t('admin.products.form.gptRegionPH') }}</SelectItem>
+                        <SelectItem value="CL">{{ t('admin.products.form.gptRegionCL') }}</SelectItem>
+                        <SelectItem value="US">{{ t('admin.products.form.gptRegionUS') }}</SelectItem>
+                        <SelectItem value="EG">{{ t('admin.products.form.gptRegionEG') }}</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div class="md:col-span-1">
+                    <label class="block text-xs font-medium text-muted-foreground mb-1.5">{{ t('admin.products.form.gptCurrency') }}</label>
+                    <Input :model-value="regionCurrencies[sku.spec_values.region_code || ''] || ''" disabled />
+                  </div>
+                </template>
                 <div class="md:col-span-1 grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
                     <label class="block text-xs font-medium text-muted-foreground mb-1.5">{{ t('admin.products.form.skuSort') }}</label>
                     <Input v-model.number="sku.sort_order" type="number" :placeholder="t('admin.products.form.skuSortPlaceholder')" />
-                    <p class="mt-1 text-xs text-muted-foreground">{{ t('admin.products.form.skuSortTip') }}</p>
+                    <p class="mt-1 text-xs text-muted-foreground">{{ t(editingIsGPTAPI ? 'admin.products.form.gptSort' : 'admin.products.form.skuSortTip') }}</p>
                   </div>
                   <div class="flex items-end">
                     <div class="inline-flex items-center gap-2">
@@ -1109,13 +1192,14 @@ watch(
           <div class="col-span-1">
             <label class="block text-xs font-medium text-muted-foreground mb-1.5">{{ t('admin.products.form.priceAmount') }}</label>
             <Input
-              v-model.number="form.price_amount"
+              :model-value="editingIsGPTAPI ? gptMinSale : form.price_amount"
+              @update:model-value="form.price_amount = Number($event)"
               type="number"
               step="0.01"
               min="0"
               required
               :placeholder="t('admin.products.form.priceAmountPlaceholder')"
-              :disabled="form.skus.length > 0"
+              :disabled="editingIsGPTAPI || form.skus.length > 0"
             />
             <p v-if="form.skus.length > 0" class="mt-1 text-xs text-muted-foreground">
               {{ t('admin.products.form.priceAmountSkuTip') }}
@@ -1126,16 +1210,18 @@ watch(
           <div class="col-span-1">
             <label class="block text-xs font-medium text-muted-foreground mb-1.5">{{ t('admin.products.form.costPriceAmount') }}</label>
             <Input
-              v-model.number="form.cost_price_amount"
+              :model-value="editingIsGPTAPI ? defaultGPTSKU?.cost_price_amount : form.cost_price_amount"
+              @update:model-value="form.cost_price_amount = Number($event)"
               type="number"
               step="0.01"
               min="0"
               :placeholder="t('admin.products.form.costPriceAmountPlaceholder')"
-              :disabled="form.skus.length > 0 || editingIsMapped"
+              :disabled="editingIsGPTAPI || form.skus.length > 0 || editingIsMapped"
             />
             <p v-if="form.skus.length > 0" class="mt-1 text-xs text-muted-foreground">
-              {{ t('admin.products.form.costPriceAmountSkuTip') }}
+              {{ t(editingIsGPTAPI ? 'admin.products.form.gptSort' : 'admin.products.form.costPriceAmountSkuTip') }}
             </p>
+            <p v-else-if="editingIsGPTAPI" class="mt-1 text-xs text-muted-foreground">{{ t('admin.products.form.gptCostUnavailable') }}</p>
             <p v-else-if="editingIsMapped" class="mt-1 text-xs text-muted-foreground">{{ t('admin.products.form.costPriceAutoFromUpstream') }}</p>
           </div>
 

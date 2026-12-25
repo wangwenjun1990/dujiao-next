@@ -15,11 +15,12 @@ import (
 
 // Service 购物车服务。
 type Service struct {
-	cartRepo       contract.Repository
-	productRepo    contract.ProductReader
-	productSKURepo contract.SKUReader
-	promotionRepo  promotioncontract.Repository
-	currencyReader contract.CurrencyReader
+	cartRepo           contract.Repository
+	productRepo        contract.ProductReader
+	productSKURepo     contract.SKUReader
+	promotionRepo      promotioncontract.Repository
+	currencyReader     contract.CurrencyReader
+	gptProductDetector func(productID uint) (bool, error)
 }
 
 // NewService 创建购物车服务。
@@ -31,6 +32,21 @@ func NewService(cartRepo contract.Repository, productRepo contract.ProductReader
 		promotionRepo:  promotionRepo,
 		currencyReader: currencyReader,
 	}
+}
+
+// SetGPTProductDetector supplies the mapping based GPT product check without
+// coupling the cart module to the catalog mapping module.
+func (s *Service) SetGPTProductDetector(detector func(productID uint) (bool, error)) {
+	if s != nil {
+		s.gptProductDetector = detector
+	}
+}
+
+func (s *Service) isGPTProduct(product *productdomain.Product) (bool, error) {
+	if s.gptProductDetector == nil || strings.TrimSpace(product.FulfillmentType) != constants.FulfillmentTypeUpstream {
+		return false, nil
+	}
+	return s.gptProductDetector(product.ID)
 }
 
 // ListByUser 获取用户购物车
@@ -73,7 +89,11 @@ func (s *Service) ListByUser(userID uint) ([]ItemDetail, error) {
 			_ = s.cartRepo.DeleteByUserProductSKU(userID, item.ProductID, item.SKUID)
 			continue
 		}
-		if strings.TrimSpace(product.FulfillmentType) == constants.FulfillmentTypeManual &&
+		isGPTProduct, err := s.isGPTProduct(product)
+		if err != nil {
+			return nil, err
+		}
+		if (strings.TrimSpace(product.FulfillmentType) == constants.FulfillmentTypeManual || isGPTProduct) &&
 			productdomain.ShouldEnforceManualSKUStock(product, sku) &&
 			productdomain.ManualSKUAvailable(sku) <= 0 {
 			_ = s.cartRepo.DeleteByUserProductSKU(userID, item.ProductID, item.SKUID)
@@ -93,6 +113,9 @@ func (s *Service) ListByUser(userID uint) ([]ItemDetail, error) {
 
 		fulfillmentType := strings.TrimSpace(product.FulfillmentType)
 		if fulfillmentType == "" {
+			fulfillmentType = constants.FulfillmentTypeManual
+		}
+		if isGPTProduct {
 			fulfillmentType = constants.FulfillmentTypeManual
 		}
 
@@ -133,6 +156,16 @@ func (s *Service) UpsertItem(input UpsertItemInput) error {
 
 	fulfillmentType := strings.TrimSpace(product.FulfillmentType)
 	if fulfillmentType == "" {
+		fulfillmentType = constants.FulfillmentTypeManual
+	}
+	isGPT, err := s.isGPTProduct(product)
+	if err != nil {
+		return err
+	}
+	if isGPT {
+		if input.Quantity != 1 {
+			return contract.ErrInvalidItem
+		}
 		fulfillmentType = constants.FulfillmentTypeManual
 	}
 	if fulfillmentType != constants.FulfillmentTypeManual && fulfillmentType != constants.FulfillmentTypeAuto {

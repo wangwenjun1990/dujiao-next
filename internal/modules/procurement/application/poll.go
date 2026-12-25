@@ -49,7 +49,14 @@ func (s *Service) PollUpstreamStatus(procurementOrderID uint) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 
-	detail, err := connection.GetOrder(ctx, procOrder.UpstreamOrderID)
+	var detail *procurementcontract.UpstreamOrder
+	if procOrder.UpstreamOrderID != 0 {
+		detail, err = connection.GetOrder(ctx, procOrder.UpstreamOrderID)
+	} else if byNo, ok := connection.(procurementcontract.UpstreamOrderByNoConnection); ok {
+		detail, err = byNo.GetOrderByNo(ctx, procOrder.UpstreamOrderNo)
+	} else {
+		err = fmt.Errorf("upstream order identifier is missing")
+	}
 	if err != nil {
 		logger.Warnw("procurement_poll_status_error",
 			"procurement_order_id", procOrder.ID,
@@ -62,12 +69,8 @@ func (s *Service) PollUpstreamStatus(procurementOrderID uint) error {
 
 	mappedStatus := mapProcurementUpstreamStatus(detail.Status)
 	switch mappedStatus {
-	case "delivered":
-		return s.HandleUpstreamCallback(procOrder.ID, mappedStatus, detail.Fulfillment)
-	case "canceled":
-		return s.HandleUpstreamCallback(procOrder.ID, mappedStatus, nil)
-	case "refunded", "partially_refunded":
-		return s.HandleUpstreamCallback(procOrder.ID, mappedStatus, detail.Fulfillment)
+	case "delivered", "canceled", "refunded", "partially_refunded":
+		return s.HandleUpstreamCallback(procOrder.ID, mappedStatus, detail.CallbackFulfillment())
 	default:
 		// 状态未变，继续轮询
 		return s.requeuePoll(procOrder)
@@ -80,8 +83,22 @@ func (s *Service) requeuePoll(procOrder *procurementdomain.Order) error {
 		return nil
 	}
 
-	idx := procOrder.RetryCount
-	if idx >= len(pollIntervals) {
+	delay := time.Duration(0)
+	shouldRequeue := true
+	isGPTAPI := procOrder.Connection != nil &&
+		strings.EqualFold(strings.TrimSpace(procOrder.Connection.Protocol), constants.ConnectionProtocolGPTAPI)
+	if isGPTAPI {
+		if procOrder.RetryCount >= 59 {
+			shouldRequeue = false
+		} else {
+			delay = 10 * time.Second
+		}
+	} else if procOrder.RetryCount >= len(pollIntervals) {
+		shouldRequeue = false
+	} else {
+		delay = pollIntervals[procOrder.RetryCount]
+	}
+	if !shouldRequeue {
 		// 短期轮询结束，后续由定时巡检和回调接管，不标记失败
 		logger.Infow("procurement_poll_handoff_to_periodic_sync",
 			"procurement_order_id", procOrder.ID,
@@ -89,8 +106,6 @@ func (s *Service) requeuePoll(procOrder *procurementdomain.Order) error {
 		)
 		return nil
 	}
-
-	delay := pollIntervals[idx]
 
 	// 递增轮询计数
 	now := time.Now()
@@ -158,6 +173,9 @@ func (s *Service) requeueStalledSubmissions() {
 				break
 			}
 			for i := range orders {
+				if orders[i].Connection != nil && orders[i].Connection.Protocol == constants.ConnectionProtocolGPTAPI {
+					continue
+				}
 				dueAt := orders[i].UpdatedAt
 				if orders[i].NextRetryAt != nil {
 					dueAt = *orders[i].NextRetryAt
@@ -179,7 +197,7 @@ func (s *Service) requeueStalledSubmissions() {
 }
 
 func (s *Service) syncAcceptedOrder(ctx context.Context, procOrder *procurementdomain.Order) {
-	if procOrder.UpstreamOrderID == 0 {
+	if procOrder.UpstreamOrderID == 0 && strings.TrimSpace(procOrder.UpstreamOrderNo) == "" {
 		return
 	}
 	connection, err := s.connections.Open(procOrder.ConnectionID)
@@ -187,7 +205,14 @@ func (s *Service) syncAcceptedOrder(ctx context.Context, procOrder *procurementd
 		return
 	}
 	reqCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	detail, err := connection.GetOrder(reqCtx, procOrder.UpstreamOrderID)
+	var detail *procurementcontract.UpstreamOrder
+	if procOrder.UpstreamOrderID != 0 {
+		detail, err = connection.GetOrder(reqCtx, procOrder.UpstreamOrderID)
+	} else if byNo, ok := connection.(procurementcontract.UpstreamOrderByNoConnection); ok {
+		detail, err = byNo.GetOrderByNo(reqCtx, procOrder.UpstreamOrderNo)
+	} else {
+		err = fmt.Errorf("upstream order identifier is missing")
+	}
 	cancel()
 	if err != nil {
 		logger.Warnw("procurement_sync_accepted_poll_error",
@@ -201,11 +226,7 @@ func (s *Service) syncAcceptedOrder(ctx context.Context, procOrder *procurementd
 	mappedStatus := mapProcurementUpstreamStatus(detail.Status)
 	switch mappedStatus {
 	case "delivered", "canceled", "refunded", "partially_refunded":
-		fulfillment := detail.Fulfillment
-		if mappedStatus == "canceled" {
-			fulfillment = nil
-		}
-		if cbErr := s.HandleUpstreamCallback(procOrder.ID, mappedStatus, fulfillment); cbErr != nil {
+		if cbErr := s.HandleUpstreamCallback(procOrder.ID, mappedStatus, detail.CallbackFulfillment()); cbErr != nil {
 			logger.Warnw("procurement_sync_accepted_apply_failed",
 				"procurement_order_id", procOrder.ID,
 				"upstream_status", mappedStatus,

@@ -1,4 +1,23 @@
 {
+  "mint": {
+    "heroTitle": "Digital tools,",
+    "heroAccent": "ready when you are.",
+    "heroDescription": "Browse by category and track delivery from your orders."
+  },
+  "nest": {
+    "welcome": "Welcome to {name}",
+    "heroTitle": "A little more possibility,",
+    "heroAccent": "for your digital day.",
+    "heroDescription": "Find your next digital favorite. Bring inspiration, productivity, and everyday life a little closer.",
+    "browse": "Explore the shop",
+    "selfService": "Self-service shopping",
+    "orderTracking": "Track your orders",
+    "digitalDelivery": "Digital delivery",
+    "catalogTitle": "Find your next favorite",
+    "productCount": "{count} products",
+    "asideNote": "Take your time. Find something that feels right for you.",
+    "bannerSlide": "Show banner {number}"
+  },
   "common": {
     "siteName": "Dujiao-Next",
     "loading": "Loading...",
@@ -1208,6 +1227,8 @@
     "minPurchaseNotMet": "This product requires at least {count} per order"
   },
   "checkout": {
+    "gptRegion": "Region and plan",
+    "gptSingleOnly": "Check out one top-up at a time, without other products.",
     "title": "Checkout",
     "subtitle": "Review order and submit",
     "empty": "Your cart is empty",
@@ -1687,6 +1708,21 @@
     "timeTitle": "Timeline",
     "remarkLabel": "Remark",
     "paymentTitle": "Payment Info"
+  },
+  "gptSession": {
+    "title": "Submit ChatGPT session",
+    "description": "Paste your account session JSON. Add a proxy address if required.",
+    "openChatGPT": "Open ChatGPT",
+    "openChatGPTHint": "Sign in to the ChatGPT account in this browser, open the link to copy the full session JSON, then return here to submit it. Do not share the session with anyone else.",
+    "session": "Session JSON",
+    "proxy": "Proxy address (optional)",
+    "submit": "Submit",
+    "submitting": "Submitting...",
+    "submitted": "Submitted",
+    "submittedHint": "An activation request has already been submitted for this order. Check the order status and contact support if activation failed.",
+    "invalid": "Session must be a valid JSON object.",
+    "failed": "Submission failed. Check the input and try again.",
+    "failedOnce": "We couldn't confirm the submission. Refresh the order to check its status or contact support."
   },
   "orderDetail": {
     "title": "Order Detail",

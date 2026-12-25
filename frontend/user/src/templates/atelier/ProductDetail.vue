@@ -189,7 +189,7 @@
             </section>
 
             <!-- 步骤 02（无 SKU 时为 01）：数量配置 -->
-            <section class="prism-card flex flex-wrap items-center justify-between gap-4 rounded-[16px] bg-card p-5 sm:px-6">
+            <section v-if="!product?.is_gpt_api" class="prism-card flex flex-wrap items-center justify-between gap-4 rounded-[16px] bg-card p-5 sm:px-6">
               <h2 class="flex items-center text-sm font-bold tracking-[-0.015em] text-foreground">
                 <span class="prism-step-badge mr-2 font-mono">{{ activeSkus.length ? '02' : '01' }}</span>
                 <span>{{ t('atelier.stepQty') }}</span>

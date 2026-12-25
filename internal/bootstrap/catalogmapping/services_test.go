@@ -647,6 +647,90 @@ func TestSyncConnectionStockMarksDeletedWhenFullSyncMissing(t *testing.T) {
 	}
 }
 
+func TestGPTImportRejectedAndMissingConnectionFailsClosed(t *testing.T) {
+	svc, db, existing, cleanup := setupMappingWithUpstreamHandler(t,
+		"file:gpt_import_local_stock?mode=memory&cache=shared", nil)
+	defer cleanup()
+	if err := db.Model(&siteconnectiondomain.Connection{}).Where("id = ?", existing.ConnectionID).
+		Update("protocol", constants.ConnectionProtocolGPTAPI).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.ImportUpstreamProduct(existing.ConnectionID, 1, 1, ""); !errors.Is(err, mappingcontract.ErrUpstreamProductNotFound) {
+		t.Fatalf("unexpected GPT import result: %v", err)
+	}
+	mapping := existing
+	var p productdomain.Product
+	if err := db.Preload("SKUs").First(&p, mapping.LocalProductID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Model(mapping).Update("connection_id", existing.ConnectionID+100).Error; err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []uint{p.ID, p.ID + 100} {
+		if _, err := svc.IsGPTAPIProductByProduct(id); !errors.Is(err, mappingcontract.ErrMappingNotFound) {
+			t.Fatalf("missing connection or mapping accepted for product %d: %v", id, err)
+		}
+		if _, err := svc.IsGPTAPIProduct(id, p.SKUs[0].ID); !errors.Is(err, mappingcontract.ErrMappingNotFound) {
+			t.Fatalf("checkout accepted missing connection or mapping for product %d: %v", id, err)
+		}
+	}
+}
+
+func TestGPTSyncPreservesLocalSKUAndListing(t *testing.T) {
+	svc, db, mapping, cleanup := setupMappingWithUpstreamHandler(t,
+		"file:sync_gpt_local_stock?mode=memory&cache=shared", nil)
+	defer cleanup()
+	if err := db.Model(&siteconnectiondomain.Connection{}).Where("id = ?", mapping.ConnectionID).
+		Updates(map[string]any{"protocol": constants.ConnectionProtocolGPTAPI, "auto_sync_price": true}).Error; err != nil {
+		t.Fatal(err)
+	}
+	var sku productdomain.ProductSKU
+	if err := db.Where("product_id = ?", mapping.LocalProductID).First(&sku).Error; err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := svc.IsGPTAPIProduct(mapping.LocalProductID, sku.ID); err != nil || !ok {
+		t.Fatalf("GPT mapping missing: %v", err)
+	}
+	if _, err := svc.IsGPTAPIProduct(mapping.LocalProductID, sku.ID+100); err == nil {
+		t.Fatal("unmapped GPT SKU should be rejected before checkout")
+	}
+	// 101 不在内置套餐中，1 是零价格的内置套餐。
+	for _, plan := range []uint{101, 1} {
+		mapping.UpstreamProductID = plan
+		if err := db.Save(mapping).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Model(&mappingdomain.SKUMapping{}).Where("product_mapping_id = ?", mapping.ID).Update("upstream_sku_id", plan).Error; err != nil {
+			t.Fatal(err)
+		}
+		for _, enabled := range []bool{true, false} {
+			if err := db.Model(&sku).Updates(map[string]any{"manual_stock_total": 7, "manual_stock_locked": 2, "is_active": enabled}).Error; err != nil {
+				t.Fatal(err)
+			}
+			if err := svc.SyncProduct(mapping.ID); err != nil {
+				t.Fatal(err)
+			}
+			if err := svc.SyncConnectionStock(mapping.ConnectionID, []mappingdomain.Mapping{*mapping}, 50, 200); err != nil {
+				t.Fatal(err)
+			}
+			if n, err := svc.ReapplyMarkupLocal(mapping.ConnectionID); err != nil || n != 0 {
+				t.Fatalf("markup changed %d products: %v", n, err)
+			}
+			var got productdomain.ProductSKU
+			if err := db.First(&got, sku.ID).Error; err != nil {
+				t.Fatal(err)
+			}
+			if got.IsActive != enabled || got.ManualStockTotal != 7 || got.ManualStockLocked != 2 || !got.PriceAmount.Equal(decimal.NewFromInt(10)) {
+				t.Fatalf("sync changed local SKU for plan %d: %+v", plan, got)
+			}
+			var product productdomain.Product
+			if err := db.First(&product, mapping.LocalProductID).Error; err != nil || !product.IsActive || !product.PriceAmount.Equal(decimal.NewFromInt(10)) {
+				t.Fatalf("local product changed for plan %d: active=%t price=%v err=%v", plan, product.IsActive, product.PriceAmount, err)
+			}
+		}
+	}
+}
+
 func TestSyncConnectionStockKeepsLegacyUpstreamMissing(t *testing.T) {
 	// 上游空列表 + includes_inactive=false（旧上游不支持新参数）→
 	// 不能据此推断"missing=已删除"，本地状态应保持不变

@@ -19,6 +19,7 @@ import (
 	downstreamcallbackdomain "github.com/dujiao-next/internal/modules/downstreamcallback/domain"
 	fulfillmentdomain "github.com/dujiao-next/internal/modules/fulfillment/domain"
 	giftcarddomain "github.com/dujiao-next/internal/modules/giftcard/domain"
+	gptcarddomain "github.com/dujiao-next/internal/modules/gptcard/domain"
 	admindomain "github.com/dujiao-next/internal/modules/identity/admin/domain"
 	adminapitokendomain "github.com/dujiao-next/internal/modules/identity/adminapitoken/domain"
 	emailverificationdomain "github.com/dujiao-next/internal/modules/identity/emailverification/domain"
@@ -61,6 +62,7 @@ func AutoMigrate() error {
 		&auditlogdomain.AuthzAuditLog{},
 		&notificationdomain.NotificationLog{},
 		&auditlogdomain.AdminLoginLog{},
+		&auditlogdomain.UpstreamRequestLog{},
 		&emailverificationdomain.Code{},
 		&orderdomain.Order{},
 		&orderdomain.OrderItem{},
@@ -74,6 +76,9 @@ func AutoMigrate() error {
 		&giftcarddomain.GiftCard{},
 		&giftcarddomain.GiftCardBatch{},
 		&fulfillmentdomain.Fulfillment{},
+		&gptcarddomain.Card{},
+		&gptcarddomain.Reservation{},
+		&gptcarddomain.ExchangeRate{},
 		&coupondomain.Coupon{},
 		&coupondomain.CouponUsage{},
 		&promotiondomain.Promotion{},

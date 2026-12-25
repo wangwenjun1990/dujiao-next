@@ -45,9 +45,10 @@ type CardSecretStockRepository interface {
 
 // TransactionRepositories 是一次商品写事务内绑定的仓储集合。
 type TransactionRepositories struct {
-	Products    ProductRepository
-	SKUs        SKURepository
-	CardSecrets CardSecretStockRepository
+	BindGPTConnection func(productID, connectionID uint) error
+	Products          ProductRepository
+	SKUs              SKURepository
+	CardSecrets       CardSecretStockRepository
 }
 
 // UnitOfWork 隐藏具体数据库和事务对象，不向 Application 暴露 GORM。
@@ -66,11 +67,12 @@ type Options struct {
 
 // WriteService 编排商品创建、更新和 SKU 同步。
 type WriteService struct {
-	products        ProductRepository
-	skus            SKURepository
-	categories      CategoryRepository
-	paymentChannels PaymentChannelStoresitory
-	transactions    UnitOfWork
+	products           ProductRepository
+	skus               SKURepository
+	categories         CategoryRepository
+	paymentChannels    PaymentChannelStoresitory
+	transactions       UnitOfWork
+	gptProductDetector func(productID uint) (bool, error)
 }
 
 // NewWriteService 创建商品写入应用服务。
@@ -84,8 +86,17 @@ func NewWriteService(options Options) *WriteService {
 	}
 }
 
+// SetGPTProductDetector supplies the authoritative mapping based GPT product
+// check without coupling the product module to the mapping module.
+func (s *WriteService) SetGPTProductDetector(detector func(productID uint) (bool, error)) {
+	if s != nil {
+		s.gptProductDetector = detector
+	}
+}
+
 // CreateProductInput 创建或完整更新商品的输入。
 type CreateProductInput struct {
+	GPTConnectionID      uint
 	CategoryID           uint
 	Slug                 string
 	SeoMetaJSON          map[string]interface{}

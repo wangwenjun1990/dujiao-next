@@ -1,0 +1,140 @@
+.nest-scope,
+body.nest-tokens {
+  --ui-bg-page: #f0f4f8;
+  --ui-bg-elevated: #ffffff;
+  --ui-bg-soft: #eaf0f7;
+  --ui-bg-muted: #dfe8f3;
+  --ui-bg-overlay: #ffffffed;
+  --ui-bg-overlay-strong: #fffffff5;
+  --ui-text-primary: #293e56;
+  --ui-text-secondary: #526980;
+  --ui-text-muted: #6a7e93;
+  --ui-text-on-accent: #ffffff;
+  --ui-border: #dce5ef;
+  --ui-border-strong: #b9cce0;
+  --ui-accent: #416fbc;
+  --ui-accent-hover: #345d9f;
+  --ui-accent-soft: #e7effc;
+  --ui-focus-ring: #416fbc50;
+  --ui-price-primary: #416fbc;
+  --ui-price-promotion: #cf674b;
+  --ui-price-original: #7d8da0;
+  --ui-radius-lg: 18px;
+  --ui-radius-xl: 24px;
+  --ui-shadow-1: 0 2px 8px #344c6610;
+  --ui-shadow-2: 0 8px 28px #344c6614;
+  --ui-shadow-3: 0 18px 48px #344c6624;
+  --ui-shadow-soft: var(--ui-shadow-1);
+  --ui-shadow-card: var(--ui-shadow-2);
+  --nest-hero-bg: #e4edf8;
+  --nest-grid: #93b0ce23;
+}
+
+.dark .nest-scope,
+.dark body.nest-tokens {
+  --ui-bg-page: #141e2b;
+  --ui-bg-elevated: #1d2b3c;
+  --ui-bg-soft: #25364b;
+  --ui-bg-muted: #30445e;
+  --ui-bg-overlay: #1d2b3ced;
+  --ui-bg-overlay-strong: #1d2b3cf5;
+  --ui-text-primary: #e2eaf6;
+  --ui-text-secondary: #b4c4d9;
+  --ui-text-muted: #99aec7;
+  --ui-border: #31445c;
+  --ui-border-strong: #4d6888;
+  --ui-accent: #8eb7fb;
+  --ui-accent-hover: #b2ceff;
+  --ui-accent-soft: #2b4163;
+  --ui-text-on-accent: #17263c;
+  --ui-focus-ring: #8eb7fb60;
+  --ui-price-primary: #8eb7fb;
+  --ui-price-promotion: #f2aa89;
+  --ui-price-original: #99aec7;
+  --nest-hero-bg: #22354e;
+  --nest-grid: #93b0ce16;
+}
+
+.nest-scope {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 100vh;
+  color: var(--ui-text-primary);
+  background: var(--ui-bg-page);
+}
+
+/* 复用导航的配置、认证、购物车逻辑，只在本模板内改变配色。 */
+.nest-scope > nav {
+  --ui-bg-elevated: #344b65;
+  --ui-bg-soft: #ffffff18;
+  --ui-text-primary: #ffffff;
+  --ui-text-secondary: #e4edfa;
+  --ui-text-muted: #d5e1f1;
+  --ui-border: #ffffff18;
+  background: #344b65f5;
+  box-shadow: 0 3px 16px #1c36521a;
+}
+
+.nest-scope > nav .container {
+  max-width: 1240px;
+}
+
+.nest-scope > nav .theme-wordmark-text {
+  max-width: 32vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 18px;
+}
+
+.nest-container {
+  width: min(100%, 1240px);
+  margin-inline: auto;
+  padding-inline: 24px;
+}
+
+.nest-panel {
+  border: 1px solid var(--ui-border);
+  border-radius: 20px;
+  background: var(--ui-bg-elevated);
+  box-shadow: var(--ui-shadow-1);
+}
+
+.nest-button {
+  display: inline-flex;
+  min-height: 42px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 12px;
+  padding: 10px 18px;
+  background: var(--ui-accent);
+  color: var(--ui-text-on-accent);
+  font-size: 14px;
+  font-weight: 600;
+  transition: background 180ms, transform 180ms;
+}
+
+.nest-button:hover { background: var(--ui-accent-hover); }
+.nest-button:disabled { cursor: not-allowed; opacity: 0.5; }
+.nest-button:focus-visible,
+.nest-scope a:focus-visible,
+.nest-scope button:focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 3px;
+}
+
+.nest-scope > footer { background: var(--ui-bg-elevated); }
+
+@media (max-width: 639px) {
+  .nest-container { padding-inline: 16px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nest-scope *, .nest-scope *::before, .nest-scope *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

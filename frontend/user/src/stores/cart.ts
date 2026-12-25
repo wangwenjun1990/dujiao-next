@@ -29,6 +29,7 @@ export interface CartItem {
     maxPurchaseQuantity?: number
     purchaseType?: string
     fulfillmentType?: string
+    isGPTAPI?: boolean
     manualFormSchema?: any
     paymentChannelIds?: number[]
 }
@@ -149,6 +150,7 @@ export const useCartStore = defineStore('cart', () => {
             skuStockQuantityHidden: normalizeOptionalBoolean(item.skuStockQuantityHidden),
             skuStockEnforced: normalizeOptionalBoolean(item.skuStockEnforced),
             skuStockSnapshotAt: normalizeOptionalString(item.skuStockSnapshotAt) || new Date().toISOString(),
+            isGPTAPI: normalizeOptionalBoolean(item.isGPTAPI),
             minPurchaseQuantity: normalizeOptionalLimitNumber(item.minPurchaseQuantity),
             maxPurchaseQuantity: normalizeOptionalLimitNumber(item.maxPurchaseQuantity),
         }
@@ -166,6 +168,7 @@ export const useCartStore = defineStore('cart', () => {
             existing.maxPurchaseQuantity = normalizedItem.maxPurchaseQuantity
             existing.purchaseType = normalizedItem.purchaseType
             existing.fulfillmentType = normalizedItem.fulfillmentType
+            existing.isGPTAPI = normalizedItem.isGPTAPI
             existing.manualFormSchema = normalizedItem.manualFormSchema
             existing.skuId = normalizedItem.skuId
             existing.skuCode = normalizedItem.skuCode

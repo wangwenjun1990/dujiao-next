@@ -83,6 +83,10 @@ type upstreamStockEnsurer interface {
 	EnsureUpstreamStockForOrder(localSKUID uint, quantity int) error
 }
 
+type gptAPIProductDetector interface {
+	IsGPTAPIProduct(productID, skuID uint) (bool, error)
+}
+
 // OrderServiceOptions 订单服务构造参数
 type OrderServiceOptions struct {
 	OrderStore              ordercontract.Store
@@ -631,7 +635,7 @@ func (s *OrderService) createOrder(input orderCreateParams) (*orderdomain.Order,
 					return ErrCardSecretInsufficient
 				}
 			}
-			if strings.TrimSpace(plan.Item.FulfillmentType) == constants.FulfillmentTypeManual &&
+			if usesLocalSKUStock(plan.Item) &&
 				plan.SKU != nil &&
 				productdomain.ShouldEnforceManualSKUStock(plan.Product, plan.SKU) {
 				affected, err := productSKURepo.ReserveManualStock(plan.Item.SKUID, plan.Item.Quantity)

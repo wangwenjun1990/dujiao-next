@@ -37,6 +37,8 @@ import (
 	fulfillmentcontract "github.com/dujiao-next/internal/modules/fulfillment/contract"
 	giftcardapp "github.com/dujiao-next/internal/modules/giftcard/application"
 	giftcardgormstore "github.com/dujiao-next/internal/modules/giftcard/infrastructure/gormstore"
+	gptcardapp "github.com/dujiao-next/internal/modules/gptcard/application"
+	gptcardcontract "github.com/dujiao-next/internal/modules/gptcard/contract"
 	admincontract "github.com/dujiao-next/internal/modules/identity/admin/contract"
 	adminapitokenapp "github.com/dujiao-next/internal/modules/identity/adminapitoken/application"
 	adminapitokencontract "github.com/dujiao-next/internal/modules/identity/adminapitoken/contract"
@@ -133,6 +135,7 @@ type Container struct {
 	MemberLevelRepo        memberlevelcontract.LevelRepository
 	MemberLevelPriceRepo   *memberlevelgormstore.PriceStore
 	MemberLevelUserRepo    memberlevelcontract.UserRepository
+	GPTCardRepo            gptcardcontract.Repository
 	UserProductPriceRepo   *memberlevelgormstore.UserPriceStore
 
 	// Services
@@ -197,6 +200,7 @@ type Container struct {
 	AdProxyService                *adproxyapp.Service
 	OrderRiskControlService       *orderriskapp.Service
 	ComplianceService             *complianceapp.Service
+	GPTCardService                *gptcardapp.Service
 
 	PaymentProviderRegistry *paymentprovider.Registry
 }

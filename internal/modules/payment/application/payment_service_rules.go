@@ -161,6 +161,10 @@ func shouldMarkFulfilling(order *orderdomain.Order) bool {
 	}
 	for _, item := range order.Items {
 		fulfillmentType := strings.TrimSpace(item.FulfillmentType)
+		// GPT 商品等待支付后提交资料，上游受理后再进入履约中。
+		if fulfillmentType == constants.FulfillmentTypeUpstream && item.ManualFormSchemaSnapshotJSON["gpt_api"] == true {
+			continue
+		}
 		if fulfillmentType == "" || fulfillmentType == constants.FulfillmentTypeManual || fulfillmentType == constants.FulfillmentTypeUpstream {
 			return true
 		}

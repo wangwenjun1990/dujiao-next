@@ -42,6 +42,7 @@
       </div>
 
       <div v-else-if="viewState === 'detail' && order" class="space-y-6">
+        <GPTSessionForm :order="order" guest :guest-auth="auth" @submitted="debouncedLoadOrder()" />
         <div class="theme-float rounded-[22px] bg-card p-5 md:p-6">
           <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
             <div>
@@ -420,11 +421,13 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useGuestOrderDetail } from '../composables/useGuestOrderDetail'
+import GPTSessionForm from '../components/GPTSessionForm.vue'
 
 const { t } = useI18n()
 
 const {
   order, authError, auth, viewState, handleAuthSubmit, clearAuth,
+  debouncedLoadOrder,
   fulfillmentDownloading, handleDownloadFulfillment,
   statusLabel, statusVariant, fulfillmentTypeLabelText, fulfillmentStatusLabelText,
   formatDate, getLocalizedText, formatMoney, formatDiscountMoney, hasDiscountAmount,

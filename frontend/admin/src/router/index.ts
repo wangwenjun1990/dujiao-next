@@ -298,10 +298,22 @@ const routes = [
         meta: { permission: 'GET:/admin/authz/audit-logs' },
       },
       {
+        path: 'gpt-cards',
+        name: 'gpt-cards',
+        component: () => import('@/views/admin/GPTCards.vue'),
+        meta: { permission: 'GET:/admin/gpt-cards' },
+      },
+      {
         path: 'site-connections',
         name: 'site-connections',
         component: () => import('@/views/admin/SiteConnections.vue'),
         meta: { permission: 'GET:/admin/site-connections' },
+      },
+      {
+        path: 'upstream-request-logs',
+        name: 'upstream-request-logs',
+        component: () => import('@/views/admin/UpstreamRequestLogs.vue'),
+        meta: { permission: 'GET:/admin/upstream-request-logs' },
       },
       {
         path: 'product-mappings',

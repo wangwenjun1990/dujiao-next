@@ -702,6 +702,12 @@ func TestBuildOrderResultValidatesManualFormRestoredByUpstreamSync(t *testing.T)
 	}); err == nil {
 		t.Fatal("expected empty manual form to be rejected after sync restored a required schema")
 	}
+	schema["post_payment"] = true
+	if _, err := fixture.svc.buildOrderResult(orderCreateParams{
+		Items: []CreateOrderItem{{ProductID: fixture.product.ID, SKUID: fixture.sku.ID, Quantity: 1}},
+	}); err == nil {
+		t.Fatal("post_payment must not bypass required fields on a regular upstream product")
+	}
 
 	result, err := fixture.svc.buildOrderResult(orderCreateParams{
 		Items:          []CreateOrderItem{{ProductID: fixture.product.ID, SKUID: fixture.sku.ID, Quantity: 1}},
@@ -805,5 +811,86 @@ func TestBuildOrderResultIgnoresUserPriceNotBelowBasePrice(t *testing.T) {
 	}
 	if !result.TotalAmount.Equal(decimal.NewFromInt(80)) {
 		t.Fatalf("expected normal member price 80, got %s", result.TotalAmount.String())
+	}
+}
+
+type gptStockDetector struct {
+	syncingStockEnsurer
+	err error
+}
+
+func (d gptStockDetector) IsGPTAPIProduct(uint, uint) (bool, error) {
+	return d.err == nil, d.err
+}
+
+func TestGPTLocalStockLifecycleKeepsUpstreamFulfillment(t *testing.T) {
+	f := setupWholesaleOrderFixture(t, "gpt_local_stock", nil, nil, nil)
+	f.product.FulfillmentType = constants.FulfillmentTypeUpstream
+	f.product.IsMapped = true
+	if err := f.db.Save(&f.product).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := f.db.Model(&f.sku).Updates(map[string]any{"cost_price_amount": 12, "spec_values_json": jsonmap.JSON{"plan_id": "plus", "region_code": "CL", "currency": "CLP"}}).Error; err != nil {
+		t.Fatal(err)
+	}
+	detector := gptStockDetector{syncingStockEnsurer: func() { t.Fatal("unexpected remote stock check") }}
+	f.svc.SetProductMappingService(detector)
+	input := orderCreateParams{Items: []CreateOrderItem{{ProductID: f.product.ID, SKUID: f.sku.ID, Quantity: 1}}}
+	if _, err := f.svc.buildOrderResult(input); !errors.Is(err, ErrManualStockInsufficient) {
+		t.Fatalf("expected zero local stock to block order, got %v", err)
+	}
+	if err := f.db.Model(&f.sku).Update("manual_stock_total", 1).Error; err != nil {
+		t.Fatal(err)
+	}
+	result, err := f.svc.buildOrderResult(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	item := result.Plans[0].Item
+	if item.SKUSnapshotJSON["plan_id"] != "plus" || item.SKUSnapshotJSON["region_code"] != "CL" || item.SKUSnapshotJSON["currency"] != "CLP" || item.CostPrice.StringFixed(2) != "12.00" {
+		t.Fatalf("missing selected SKU snapshot: %v", item.SKUSnapshotJSON)
+	}
+	if item.FulfillmentType != constants.FulfillmentTypeUpstream || !usesLocalSKUStock(item) {
+		t.Fatal("GPT must reserve locally and procure upstream")
+	}
+	items := []orderdomain.OrderItem{item}
+	skus := f.svc.productSKURepo
+	check := func(total, locked, sold int) {
+		t.Helper()
+		got, err := skus.GetByID(item.SKUID)
+		if err != nil || got.ManualStockTotal != total || got.ManualStockLocked != locked || got.ManualStockSold != sold {
+			t.Fatalf("unexpected local SKU: %+v, err=%v", got, err)
+		}
+	}
+	if err := reserveManualStockByItems(nil, skus, items); err != nil {
+		t.Fatal(err)
+	}
+	check(0, 1, 0)
+	if err := reserveManualStockByItems(nil, skus, items); !errors.Is(err, ErrManualStockInsufficient) {
+		t.Fatalf("oversell: %v", err)
+	}
+	if err := releaseManualStockByItems(nil, skus, items); err != nil {
+		t.Fatal(err)
+	}
+	check(1, 0, 0)
+	if err := reserveManualStockByItems(nil, skus, items); err != nil {
+		t.Fatal(err)
+	}
+	if err := ConsumeManualStockByItems(nil, skus, items); err != nil {
+		t.Fatal(err)
+	}
+	check(0, 0, 1)
+	input.Items[0].Quantity = 2
+	if _, err := f.svc.buildOrderResult(input); !errors.Is(err, ErrInvalidOrderItem) {
+		t.Fatalf("quantity: %v", err)
+	}
+	detector.err = errors.New("mapping unavailable")
+	f.svc.SetProductMappingService(detector)
+	if _, err := f.svc.buildOrderResult(input); !errors.Is(err, detector.err) {
+		t.Fatalf("lookup failure: %v", err)
+	}
+	item.SKUSnapshotJSON = nil
+	if usesLocalSKUStock(item) {
+		t.Fatal("legacy upstream item must not consume local inventory")
 	}
 }

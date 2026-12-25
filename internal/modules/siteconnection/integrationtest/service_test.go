@@ -49,6 +49,22 @@ func TestSiteConnectionServicePingReturnsAdapterCreationError(t *testing.T) {
 	}
 }
 
+func TestOnlyGPTAdapterAllowsMissingSecret(t *testing.T) {
+	conn := newReapplyTestConn()
+	svc := siteconnectionapp.NewService(&siteConnectionRepoStub{conn: conn}, "test-secret-key", t.TempDir())
+	if _, err := svc.GetAdapter(conn); err == nil {
+		t.Fatal("ordinary upstream accepted an empty secret")
+	}
+	conn.Protocol = constants.ConnectionProtocolGPTAPI
+	if _, err := svc.GetAdapter(conn); err != nil {
+		t.Fatalf("GPT API should allow an omitted secret: %v", err)
+	}
+	conn.ApiSecret = "invalid-ciphertext"
+	if _, err := svc.GetAdapter(conn); err == nil {
+		t.Fatal("GPT API accepted an invalid encrypted secret")
+	}
+}
+
 type fakeMarkupReapplier struct {
 	calls      []uint
 	localCalls []uint

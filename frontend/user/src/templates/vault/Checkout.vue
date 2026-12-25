@@ -138,6 +138,7 @@
 
         <!-- 支付方式 -->
         <div class="my-[18px] border-t pt-4">
+          <GptSkuPicker :options="gptOptions" :disabled="submitting" @select="selectGptSku" />
           <h3 class="mb-3 text-sm font-bold">{{ t('checkout.paymentMethod') }}</h3>
 
           <div v-if="showBalanceOption" class="mb-3 rounded-sm border bg-secondary p-3.5">
@@ -207,13 +208,14 @@ import ImageCaptcha from '../../components/captcha/ImageCaptcha.vue'
 import TurnstileCaptcha from '../../components/captcha/TurnstileCaptcha.vue'
 import CheckoutManualForm from '../../components/checkout/CheckoutManualForm.vue'
 import VaultCheckoutSteps from './components/VaultCheckoutSteps.vue'
+import GptSkuPicker from '../../components/GptSkuPicker.vue'
 import { useCheckout } from '../../composables/useCheckout'
 
 const { t } = useI18n()
 
 const {
   userAuthStore, getLocalizedText, formatPrice, getImageUrl,
-  isBuyNowMode, cartItems, totalItems, cartItemKey, checkoutItemImage, itemSkuDisplay,
+  isBuyNowMode, cartItems, gptOptions, selectGptSku, totalItems, cartItemKey, checkoutItemImage, itemSkuDisplay,
   itemStockExceeded, itemStockHint,
   checkoutItemCurrency, checkoutItemPriceParts, checkoutItemOriginalPriceParts, checkoutItemHasPriceDiscount,
   manualFormProducts, manualFormData, submitAttempted, getManualFieldLabel, getManualFieldPlaceholder, manualFieldError,

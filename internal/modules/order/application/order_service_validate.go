@@ -8,8 +8,10 @@ import (
 	"time"
 
 	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
+	"github.com/dujiao-next/internal/shared/gptregion"
 
 	"github.com/dujiao-next/internal/constants"
+	"github.com/dujiao-next/internal/logger"
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
 	"github.com/dujiao-next/internal/modules/catalog/product/manualform"
 	couponapp "github.com/dujiao-next/internal/modules/coupon/application"
@@ -228,13 +230,37 @@ func (s *OrderService) buildOrderResult(input orderCreateParams) (*orderBuildRes
 		if fulfillmentType != constants.FulfillmentTypeManual && fulfillmentType != constants.FulfillmentTypeAuto && fulfillmentType != constants.FulfillmentTypeUpstream {
 			return nil, ErrFulfillmentInvalid
 		}
-		if fulfillmentType == constants.FulfillmentTypeManual &&
+		isGPTAPIProduct := false
+		if detector, ok := s.productMappingService.(gptAPIProductDetector); ok && fulfillmentType == constants.FulfillmentTypeUpstream {
+			isGPTAPIProduct, err = detector.IsGPTAPIProduct(product.ID, sku.ID)
+			if err != nil {
+				return nil, err
+			}
+		}
+		if isGPTAPIProduct && item.Quantity != 1 {
+			logger.Warnw("gpt_api_quantity_rejected", "product_id", product.ID, "sku_id", sku.ID, "quantity", item.Quantity)
+			return nil, ErrInvalidOrderItem
+		}
+		var planID, regionCode, currencyCode string
+		if isGPTAPIProduct {
+			if len(mergedItems) != 1 {
+				return nil, ErrInvalidOrderItem
+			}
+			var valid bool
+			planID, regionCode, currencyCode, valid = gptregion.Plan(sku.SpecValuesJSON)
+			if !valid || !sku.CostPriceAmount.IsPositive() {
+				return nil, ErrProductPriceInvalid
+			}
+		}
+		if (fulfillmentType == constants.FulfillmentTypeManual || isGPTAPIProduct) &&
 			productdomain.ShouldEnforceManualSKUStock(product, sku) &&
 			productdomain.ManualSKUAvailable(sku) < item.Quantity {
+			logger.Warnw("order_stock_limit_rejected", "product_id", product.ID, "sku_id", sku.ID, "quantity", item.Quantity, "available", productdomain.ManualSKUAvailable(sku), "fulfillment_type", fulfillmentType, "gpt_api", isGPTAPIProduct)
 			return nil, ErrManualStockInsufficient
 		}
-		if fulfillmentType == constants.FulfillmentTypeUpstream && s.productMappingService != nil {
+		if fulfillmentType == constants.FulfillmentTypeUpstream && !isGPTAPIProduct && s.productMappingService != nil {
 			if err := s.productMappingService.EnsureUpstreamStockForOrder(sku.ID, item.Quantity); err != nil {
+				logger.Warnw("order_upstream_stock_limit_rejected", "product_id", product.ID, "sku_id", sku.ID, "quantity", item.Quantity, "error", err)
 				return nil, err
 			}
 			// 库存检查可能触发实时同步并更新交付表单，重新读取以免用旧 schema 校验。
@@ -249,7 +275,12 @@ func (s *OrderService) buildOrderResult(input orderCreateParams) (*orderBuildRes
 
 		manualSchemaSnapshot := jsonmap.JSON{}
 		manualSubmission := jsonmap.JSON{}
-		if !input.SkipManualFormCheck && (fulfillmentType == constants.FulfillmentTypeManual ||
+		if isGPTAPIProduct {
+			manualSchemaSnapshot["post_payment"] = true
+			manualSchemaSnapshot["gpt_api"] = true
+			manualSchemaSnapshot["fields"] = []interface{}{}
+		}
+		if !input.SkipManualFormCheck && !isGPTAPIProduct && (fulfillmentType == constants.FulfillmentTypeManual ||
 			(fulfillmentType == constants.FulfillmentTypeUpstream && len(product.ManualFormSchemaJSON) > 0)) {
 			submission := resolveManualFormSubmission(manualFormData, product.ID, sku.ID)
 			normalizedSchema, normalizedSubmission, err := manualform.ValidateAndNormalize(product.ManualFormSchemaJSON, submission)
@@ -302,6 +333,12 @@ func (s *OrderService) buildOrderResult(input orderCreateParams) (*orderBuildRes
 			InstructionsJSON:             product.InstructionsJSON,
 			CreatedAt:                    now,
 			UpdatedAt:                    now,
+		}
+		if isGPTAPIProduct {
+			orderItem.SKUSnapshotJSON["plan_id"] = planID
+			orderItem.SKUSnapshotJSON["region_code"] = regionCode
+			orderItem.SKUSnapshotJSON["currency"] = currencyCode
+			orderItem.SKUSnapshotJSON["local_stock"] = true
 		}
 		orderItems = append(orderItems, orderItem)
 		plans = append(plans, childOrderPlan{

@@ -107,6 +107,20 @@ func (s *WriteService) Update(id string, input CreateProductInput) (*productdoma
 		fulfillmentType = constants.FulfillmentTypeUpstream
 	}
 	product.FulfillmentType = fulfillmentType
+	localStockManaged := false
+	if fulfillmentType == constants.FulfillmentTypeUpstream && s.gptProductDetector != nil {
+		localStockManaged, err = s.gptProductDetector(product.ID)
+		if err != nil {
+			return nil, err
+		}
+		if localStockManaged {
+			// GPT 每次采购只对应一个套餐，起购量不能超过单次限购量。
+			if product.MinPurchaseQuantity > 1 {
+				return nil, productcontract.ErrProductPurchaseLimitInvalid
+			}
+			product.MaxPurchaseQuantity = 1
+		}
+	}
 	if fulfillmentType == constants.FulfillmentTypeManual {
 		normalizedSchemaJSON, err := manualform.NormalizeSchema(jsonmap.JSON(input.ManualFormSchemaJSON))
 		if err != nil {
@@ -123,6 +137,10 @@ func (s *WriteService) Update(id string, input CreateProductInput) (*productdoma
 		return nil, productcontract.ErrManualStockInvalid
 	}
 
+	if localStockManaged && len(input.SKUs) == 0 {
+		return nil, productcontract.ErrProductSKUInvalid
+	}
+	lockedCost := product.IsMapped && !localStockManaged
 	var normalizedSKUs []normalizedProductSKU
 	if len(input.SKUs) > 0 {
 		if s.skus == nil {
@@ -136,17 +154,38 @@ func (s *WriteService) Update(id string, input CreateProductInput) (*productdoma
 		for _, sku := range existingSKUs {
 			existingSKUMap[sku.ID] = sku
 		}
+		if lockedCost {
+			if len(input.SKUs) != len(existingSKUs) {
+				return nil, productcontract.ErrProductSKUInvalid
+			}
+			seen := make(map[uint]bool)
+			for i := range input.SKUs {
+				row := &input.SKUs[i]
+				existing, ok := existingSKUMap[row.ID]
+				if !ok || seen[row.ID] {
+					return nil, productcontract.ErrProductSKUInvalid
+				}
+				seen[row.ID] = true
+				row.CostPriceAmount = existing.CostPriceAmount.Decimal
+			}
+		}
 		var normalizeErr error
-		normalizedSKUs, priceAmount, manualStockTotal, normalizeErr = s.normalizeProductSKUInputs(input.SKUs, fulfillmentType, existingSKUMap)
+		normalizedSKUs, priceAmount, manualStockTotal, normalizeErr = s.normalizeProductSKUInputs(input.SKUs, fulfillmentType, localStockManaged, existingSKUMap)
 		if normalizeErr != nil {
 			return nil, normalizeErr
 		}
 	}
 
 	product.PriceAmount = money.FromDecimal(priceAmount)
-	if len(normalizedSKUs) > 0 {
+	if localStockManaged {
+		cost, err := normalizeGPTSKUs(normalizedSKUs)
+		if err != nil {
+			return nil, err
+		}
+		product.CostPriceAmount = money.FromDecimal(cost)
+	} else if !lockedCost && len(normalizedSKUs) > 0 {
 		product.CostPriceAmount = money.FromDecimal(minActiveCostPrice(normalizedSKUs))
-	} else {
+	} else if !lockedCost {
 		product.CostPriceAmount = money.FromDecimal(input.CostPriceAmount.Round(2))
 	}
 	product.ManualStockTotal = manualStockTotal

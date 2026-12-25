@@ -44,6 +44,11 @@ func (s *Service) SyncProduct(mappingID uint) error {
 		return siteconnectioncontract.ErrNotFound
 	}
 
+	// GPT 商品由管理员维护，保留本地库存、价格和上下架状态。
+	if siteconnectioncontract.UsesLocalCatalog(conn) {
+		return nil
+	}
+
 	adapter, err := s.connections.GetAdapter(conn)
 	if err != nil {
 		return err
@@ -494,6 +499,11 @@ func (s *Service) SyncConnectionStock(connectionID uint, connMappings []mappingd
 	conn, err := s.connections.GetByID(connectionID)
 	if err != nil || conn == nil {
 		return fmt.Errorf("get connection %d: %w", connectionID, err)
+	}
+
+	// GPT 商品由管理员维护，保留本地库存、价格和上下架状态。
+	if siteconnectioncontract.UsesLocalCatalog(conn) {
+		return nil
 	}
 
 	adapter, err := s.connections.GetAdapter(conn)

@@ -437,6 +437,7 @@ const (
 // 对接协议类型常量
 const (
 	ConnectionProtocolDujiaoNext = "dujiao-next"
+	ConnectionProtocolGPTAPI     = "gpt-api"
 )
 
 // API 凭证状态常量
@@ -538,6 +539,8 @@ const (
 	StorefrontTemplateClassic = "classic"
 	StorefrontTemplateVault   = "vault"
 	StorefrontTemplateAtelier = "atelier"
+	StorefrontTemplateNest    = "nest"
+	StorefrontTemplateMint    = "mint"
 	StorefrontTemplateDefault = StorefrontTemplateClassic
 )
 

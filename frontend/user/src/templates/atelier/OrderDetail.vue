@@ -80,7 +80,8 @@
           </div>
         </section>
 
-        <AtelierOrderBody
+      <GPTSessionForm :order="order" @submitted="debouncedLoadOrder()" />
+      <AtelierOrderBody
           :order="order"
           show-wallet-fields
           :status-label="statusLabel"
@@ -125,6 +126,7 @@ import EmptyState from '../../components/EmptyState.vue'
 import BreadcrumbNav from '../../components/BreadcrumbNav.vue'
 import AtelierOrderBody from './components/AtelierOrderBody.vue'
 import { useOrderDetail } from '../../composables/useOrderDetail'
+import GPTSessionForm from '../../components/GPTSessionForm.vue'
 
 const { t } = useI18n()
 

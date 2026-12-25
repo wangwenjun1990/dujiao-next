@@ -48,7 +48,7 @@
             </div>
 
             <div class="mt-3.5 flex flex-wrap items-center justify-between gap-3 border-t pt-3.5">
-              <div class="inline-flex items-center overflow-hidden rounded-full border-2 border-hairline-strong">
+              <div v-if="!item.isGPTAPI" class="inline-flex items-center overflow-hidden rounded-full border-2 border-hairline-strong">
                 <button type="button" class="grid h-10 w-[38px] place-items-center bg-card text-foreground disabled:opacity-35" :aria-label="t('cart.remove')" :disabled="item.quantity <= itemPurchaseMin(item)" @click="updateQty(item, item.quantity - 1)"><Minus class="h-4 w-4" /></button>
                 <input
                   type="number"

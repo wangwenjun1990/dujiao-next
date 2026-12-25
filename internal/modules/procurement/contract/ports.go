@@ -43,6 +43,8 @@ type Enqueuer interface {
 }
 
 type OrderLifecycle interface {
+	// MarkUpstreamAccepted 仅将仍为已支付的本地订单和父订单推进到交付中。
+	MarkUpstreamAccepted(orderID uint, parentID *uint, now time.Time) error
 	// DeliverUpstreamOrder 在同一事务内复核本地订单状态、写入交付记录（fulfillment 可为 nil）
 	// 并把订单置为已交付。订单已全额退款或已取消时返回 false，不做任何写入。
 	DeliverUpstreamOrder(orderID uint, fulfillment *Fulfillment, now time.Time) (delivered bool, err error)

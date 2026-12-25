@@ -25,6 +25,7 @@ type session struct {
 }
 
 var _ reconciliationcontract.UpstreamOrderReader = (*session)(nil)
+var _ reconciliationcontract.UpstreamOrderByNoReader = (*session)(nil)
 
 func New(connections ConnectionProvider) *Reader {
 	if connections == nil {
@@ -47,6 +48,20 @@ func (r *Reader) Open(connectionID uint) (reconciliationcontract.UpstreamOrderRe
 
 func (s *session) Get(ctx context.Context, upstreamOrderID uint) (*reconciliationcontract.UpstreamOrder, error) {
 	detail, err := s.adapter.GetOrder(ctx, upstreamOrderID)
+	if err != nil {
+		return nil, err
+	}
+	return &reconciliationcontract.UpstreamOrder{Status: detail.Status, Amount: detail.Amount}, nil
+}
+
+func (s *session) GetByNo(ctx context.Context, orderNo string) (*reconciliationcontract.UpstreamOrder, error) {
+	lookup, ok := s.adapter.(interface {
+		GetOrderByNo(context.Context, string) (*upstream.UpstreamOrderDetail, error)
+	})
+	if !ok {
+		return nil, fmt.Errorf("upstream protocol does not support string order IDs")
+	}
+	detail, err := lookup.GetOrderByNo(ctx, orderNo)
 	if err != nil {
 		return nil, err
 	}

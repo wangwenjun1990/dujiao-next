@@ -2,10 +2,13 @@ package application
 
 import (
 	"strconv"
+	"strings"
 
 	"github.com/dujiao-next/internal/constants"
 	mappingcontract "github.com/dujiao-next/internal/modules/catalog/mapping/contract"
 	mappingdomain "github.com/dujiao-next/internal/modules/catalog/mapping/domain"
+	siteconnectioncontract "github.com/dujiao-next/internal/modules/siteconnection/contract"
+	siteconnectiondomain "github.com/dujiao-next/internal/modules/siteconnection/domain"
 )
 
 // 文件组织约定:
@@ -39,6 +42,50 @@ type Service struct {
 	transactions    mappingcontract.UnitOfWork
 	categoryCreator mappingcontract.CategoryCreator
 	settings        mappingcontract.SettingsProvider
+}
+
+func isGPTAPIConnection(conn *siteconnectiondomain.Connection) bool {
+	return conn != nil && strings.EqualFold(strings.TrimSpace(conn.Protocol), constants.ConnectionProtocolGPTAPI)
+}
+
+// 对接商品缺失映射或连接时无法确定库存来源，不能继续写入或下单。
+func (s *Service) upstreamProductMapping(productID uint) (*mappingdomain.Mapping, error) {
+	if s == nil || s.mappings == nil || productID == 0 {
+		return nil, mappingcontract.ErrMappingNotFound
+	}
+	mapping, err := s.mappings.GetByLocalProductID(productID)
+	if err != nil {
+		return nil, err
+	}
+	if mapping == nil || mapping.Connection == nil {
+		return nil, mappingcontract.ErrMappingNotFound
+	}
+	return mapping, nil
+}
+
+// GPT 套餐由本地 SKU 管理，校验归属，不依赖数字上游 SKU 映射。
+func (s *Service) IsGPTAPIProduct(productID, skuID uint) (bool, error) {
+	isGPT, err := s.IsGPTAPIProductByProduct(productID)
+	if err != nil || !isGPT {
+		return false, err
+	}
+	sku, err := s.skus.GetByID(skuID)
+	if err != nil {
+		return false, err
+	}
+	if sku == nil || sku.ProductID != productID || !sku.IsActive {
+		return false, mappingcontract.ErrMappingNotFound
+	}
+	return true, nil
+}
+
+// IsGPTAPIProductByProduct 根据商品的上游连接确定库存来源。
+func (s *Service) IsGPTAPIProductByProduct(localProductID uint) (bool, error) {
+	mapping, err := s.upstreamProductMapping(localProductID)
+	if err != nil {
+		return false, err
+	}
+	return isGPTAPIConnection(mapping.Connection), nil
 }
 
 func NewService(options Options) (*Service, error) {
@@ -83,7 +130,7 @@ func (s *Service) SetActive(id uint, active bool) error {
 	if err != nil {
 		return err
 	}
-	if mapping == nil {
+	if mapping == nil || siteconnectioncontract.UsesLocalCatalog(mapping.Connection) {
 		return mappingcontract.ErrMappingNotFound
 	}
 	mapping.IsActive = active
@@ -96,7 +143,7 @@ func (s *Service) Delete(id uint) error {
 	if err != nil {
 		return err
 	}
-	if mapping == nil {
+	if mapping == nil || siteconnectioncontract.UsesLocalCatalog(mapping.Connection) {
 		return mappingcontract.ErrMappingNotFound
 	}
 

@@ -6,6 +6,7 @@ import (
 	cardsecretdomain "github.com/dujiao-next/internal/modules/cardsecret/domain"
 	mappingdomain "github.com/dujiao-next/internal/modules/catalog/mapping/domain"
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
+	siteconnectioncontract "github.com/dujiao-next/internal/modules/siteconnection/contract"
 
 	"github.com/dujiao-next/internal/constants"
 	dashboard "github.com/dujiao-next/internal/modules/dashboard/contract"
@@ -40,6 +41,37 @@ func resolveDashboardManualAvailableStock(product productdomain.Product) (int64,
 	return total, false
 }
 
+// 仪表盘以本地 SKU 统计 GPT 商品，不使用商品表里可能过期的汇总库存。
+func (r *Store) applyLocalCatalogStock(products []productdomain.Product) error {
+	var ids []uint
+	for _, product := range products {
+		if strings.TrimSpace(product.FulfillmentType) == constants.FulfillmentTypeUpstream {
+			ids = append(ids, product.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	var mapped []uint
+	if err := r.db.Table("product_mappings pm").
+		Joins("JOIN site_connections sc ON sc.id = pm.connection_id AND sc.deleted_at IS NULL").
+		Where("pm.local_product_id IN ? AND pm.deleted_at IS NULL AND LOWER(TRIM(sc.protocol)) IN ?", ids, siteconnectioncontract.LocalCatalogProtocols()).
+		Pluck("pm.local_product_id", &mapped).Error; err != nil {
+		return err
+	}
+	localIDs := make(map[uint]bool, len(mapped))
+	for _, id := range mapped {
+		localIDs[id] = true
+	}
+	for i := range products {
+		if localIDs[products[i].ID] {
+			products[i].FulfillmentType = constants.FulfillmentTypeManual
+			products[i].ManualStockTotal = productdomain.ActiveSKUStock(products[i].SKUs)
+		}
+	}
+	return nil
+}
+
 // GetStockStats 获取库存总览统计
 func (r *Store) GetStockStats(lowStockThreshold int64) (dashboard.StockStatsRow, error) {
 	result := dashboard.StockStatsRow{}
@@ -51,6 +83,10 @@ func (r *Store) GetStockStats(lowStockThreshold int64) (dashboard.StockStatsRow,
 		}).
 		Where("deleted_at IS NULL AND is_active = ?", true).
 		Find(&products).Error; err != nil {
+		return result, err
+	}
+
+	if err := r.applyLocalCatalogStock(products); err != nil {
 		return result, err
 	}
 
@@ -185,6 +221,10 @@ func (r *Store) GetInventoryAlertItems(lowStockThreshold int64) ([]dashboard.Inv
 		Where("deleted_at IS NULL AND is_active = ?", true).
 		Order("sort_order DESC, created_at DESC").
 		Find(&products).Error; err != nil {
+		return nil, err
+	}
+
+	if err := r.applyLocalCatalogStock(products); err != nil {
 		return nil, err
 	}
 

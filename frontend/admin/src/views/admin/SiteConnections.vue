@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { usesLocalCatalog } from '@/utils/catalog'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api/admin'
@@ -282,7 +283,7 @@ const handleSubmit = async () => {
     // 保存时后端只按本地已知分类 ID 重算，继承父分类、分类未配置和分类 ID 还是 0 的
     // 旧映射会被跳过。这里补一次完整重算（会拉分类树），否则页面显示成功但价格没变。
     const pricingChanged = !isEditing.value || pricingKey(payload) !== pricingSnapshot
-    if (savedId && pricingChanged && Object.keys(payload.category_markups ?? {}).length > 0) {
+    if (!usesLocalCatalog(payload.protocol) && savedId && pricingChanged && Object.keys(payload.category_markups ?? {}).length > 0) {
       try {
         const res = await adminAPI.reapplyConnectionMarkup(savedId)
         const count = (res.data?.data as { updated_products?: number } | undefined)?.updated_products ?? 0
@@ -424,7 +425,7 @@ onMounted(() => {
             <TableCell class="min-w-[200px] px-6 py-4 text-xs text-muted-foreground font-mono break-all">{{ conn.base_url }}</TableCell>
             <TableCell class="min-w-[80px] px-6 py-4 text-xs text-muted-foreground break-words">{{ conn.protocol }}</TableCell>
             <TableCell class="min-w-[80px] px-6 py-4 text-xs text-muted-foreground">
-              <span v-if="conn.price_markup_percent && Number(conn.price_markup_percent) !== 0" class="inline-flex rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-xs text-blue-700">
+              <span v-if="!usesLocalCatalog(conn.protocol) && conn.price_markup_percent && Number(conn.price_markup_percent) !== 0" class="inline-flex rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-xs text-blue-700">
                 +{{ conn.price_markup_percent }}%
               </span>
               <span v-else class="text-muted-foreground">-</span>
@@ -450,7 +451,7 @@ onMounted(() => {
                   {{ pingingId === conn.id ? t('siteConnections.ping.loading') : 'Ping' }}
                 </Button>
                 <Button
-                  v-if="(conn.price_markup_percent && Number(conn.price_markup_percent) !== 0) || (conn.exchange_rate != null && Number(conn.exchange_rate) !== 1)"
+                  v-if="!usesLocalCatalog(conn.protocol) && ((conn.price_markup_percent && Number(conn.price_markup_percent) !== 0) || (conn.exchange_rate != null && Number(conn.exchange_rate) !== 1))"
                   size="sm"
                   variant="outline"
                   :disabled="reapplyingId === conn.id"
@@ -514,6 +515,7 @@ onMounted(() => {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="dujiao-next">dujiao-next</SelectItem>
+                  <SelectItem value="gpt-api">gpt-api</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -531,7 +533,7 @@ onMounted(() => {
             </div>
           </div>
 
-          <div class="border-t border-border pt-4">
+          <div v-if="!usesLocalCatalog(form.protocol)" class="border-t border-border pt-4">
             <h3 class="mb-3 text-sm font-medium text-foreground">{{ t('siteConnections.form.markupSection') }}</h3>
             <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
               <div>

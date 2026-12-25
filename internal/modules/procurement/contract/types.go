@@ -20,17 +20,23 @@ type ListFilter struct {
 }
 
 type Fulfillment struct {
-	Type         string
-	Status       string
-	Payload      string
-	DeliveryData jsonmap.JSON
-	DeliveredAt  *time.Time
+	// 轮询取得的结算信息，仅供采购模块处理终态。
+	Amount, AmountMinor, Currency, FailureReason string `json:"-"`
+	Type                                         string
+	Status                                       string
+	Payload                                      string
+	DeliveryData                                 jsonmap.JSON
+	DeliveredAt                                  *time.Time
 }
 
 type CreateOrderRequest struct {
-	SKUID             uint
-	Quantity          int
-	ManualFormData    jsonmap.JSON
+	SKUID                             uint
+	Quantity                          int
+	GPTPlanID, GPTRegion, GPTCurrency string
+	ManualFormData                    jsonmap.JSON
+	MerchantCardID                    uint
+	MerchantCardLast4                 string
+
 	DownstreamOrderNo string
 	TraceID           string
 	CallbackURL       string
@@ -42,6 +48,7 @@ type CreateOrderResult struct {
 	OrderNo      string
 	Status       string
 	Amount       string
+	AmountMinor  string
 	Currency     string
 	ErrorCode    string
 	ErrorMessage string
@@ -52,10 +59,23 @@ type UpstreamOrder struct {
 	OrderNo        string
 	Status         string
 	Amount         string
+	FailureReason  string
+	AmountMinor    string
 	RefundedAmount string
 	Currency       string
 	Fulfillment    *Fulfillment
 	RefundRecords  []jsonmap.JSON
+}
+
+func (order *UpstreamOrder) CallbackFulfillment() *Fulfillment {
+	var result Fulfillment
+	if order.Fulfillment != nil {
+		result = *order.Fulfillment
+	} else if order.AmountMinor == "" && order.FailureReason == "" {
+		return nil
+	}
+	result.Amount, result.AmountMinor, result.Currency, result.FailureReason = order.Amount, order.AmountMinor, order.Currency, order.FailureReason
+	return &result
 }
 
 type UpstreamConnection interface {
@@ -65,6 +85,18 @@ type UpstreamConnection interface {
 	CreateOrder(ctx context.Context, request CreateOrderRequest) (*CreateOrderResult, error)
 	GetOrder(ctx context.Context, orderID uint) (*UpstreamOrder, error)
 	CancelOrder(ctx context.Context, orderID uint) error
+}
+
+// UpstreamOrderByNoConnection is implemented by upstream protocols whose task
+// identifiers are strings instead of numeric order IDs. Keeping this optional
+// preserves the existing numeric protocol contract.
+type UpstreamOrderByNoConnection interface {
+	GetOrderByNo(ctx context.Context, orderNo string) (*UpstreamOrder, error)
+}
+
+// UpstreamOrderCancelByNoConnection is optional for protocols with string task IDs.
+type UpstreamOrderCancelByNoConnection interface {
+	CancelOrderByNo(ctx context.Context, orderNo string) error
 }
 
 // UseCase 是支付、HTTP、上游回调与 Worker 共享的正式采购应用契约。

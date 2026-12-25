@@ -95,6 +95,11 @@ func (s *Service) createProcurementForSingleOrder(order *procurementdomain.Local
 		"connection_id", connectionID,
 	)
 
+	// GPT 在支付后由客户提交资料触发，避免等待资料期间反复入队。
+	if item.SKUSnapshot["local_stock"] == true {
+		return nil
+	}
+
 	// 入队提交任务
 	if s.queue != nil {
 		if err := s.queue.EnqueueSubmit(procOrder.ID, 0); err != nil {

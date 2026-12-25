@@ -1,6 +1,7 @@
 package auditloghttp
 
 import (
+	"strconv"
 	"strings"
 
 	"github.com/dujiao-next/internal/modules/auditlog/contract"
@@ -19,13 +20,50 @@ type UserLoginLogReader interface {
 	ListForAdmin(filter contract.UserLoginFilter) ([]domain.UserLoginLog, int64, error)
 }
 
+type UpstreamRequestLogReader interface {
+	List(filter contract.UpstreamRequestFilter) ([]domain.UpstreamRequestLog, int64, error)
+}
+
 type AdminHandler struct {
-	authzLogs     AuthzLogReader
-	userLoginLogs UserLoginLogReader
+	authzLogs        AuthzLogReader
+	userLoginLogs    UserLoginLogReader
+	upstreamRequests UpstreamRequestLogReader
 }
 
 func NewAdminHandler(authzLogs AuthzLogReader, userLoginLogs UserLoginLogReader) *AdminHandler {
 	return &AdminHandler{authzLogs: authzLogs, userLoginLogs: userLoginLogs}
+}
+
+func (h *AdminHandler) SetUpstreamRequestLogReader(reader UpstreamRequestLogReader) {
+	h.upstreamRequests = reader
+}
+
+func (h *AdminHandler) ListUpstreamRequestLogs(c *gin.Context) {
+	page, pageSize := ginutil.ParsePagination(c)
+	connectionID, err := ginutil.ParseQueryUint(c.Query("connection_id"), false)
+	if err != nil {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.bad_request", err)
+		return
+	}
+	status := 0
+	if raw := strings.TrimSpace(c.Query("status")); raw != "" {
+		status, err = strconv.Atoi(raw)
+		if err != nil || status < 100 || status > 599 {
+			ginutil.RespondError(c, response.CodeBadRequest, "error.bad_request", err)
+			return
+		}
+	}
+	from, to, err := ginutil.ParseQueryTimeRange(c, "from", "to")
+	if err != nil {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.bad_request", err)
+		return
+	}
+	items, total, err := h.upstreamRequests.List(contract.UpstreamRequestFilter{Page: page, PageSize: pageSize, ConnectionID: uint(connectionID), Status: status, RequestID: strings.TrimSpace(c.Query("request_id")), From: from, To: to})
+	if err != nil {
+		ginutil.RespondError(c, response.CodeInternal, "error.config_fetch_failed", err)
+		return
+	}
+	response.SuccessWithPage(c, items, response.BuildPagination(page, pageSize, total))
 }
 
 // ListAuthzAuditLogs 获取权限审计日志列表

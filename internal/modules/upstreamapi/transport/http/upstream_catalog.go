@@ -6,6 +6,7 @@ import (
 	"time"
 
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
+	siteconnectioncontract "github.com/dujiao-next/internal/modules/siteconnection/contract"
 
 	"github.com/dujiao-next/internal/constants"
 	"github.com/dujiao-next/internal/logger"
@@ -133,9 +134,6 @@ func (h *Handler) ListProducts(c *gin.Context) {
 		logger.Warnw("upstream_apply_stock_counts_failed", "error", err)
 	}
 
-	// 补充上游对接商品的 SKU 库存
-	h.applyUpstreamStockToProducts(products)
-
 	// 获取下游用户的会员等级
 	userID := getUpstreamUserID(c)
 	var memberLevelID uint
@@ -148,6 +146,7 @@ func (h *Handler) ListProducts(c *gin.Context) {
 
 	// 批量解析映射商品的真实交付类型
 	fulfillmentTypeMap := h.resolveEffectiveFulfillmentTypes(products)
+	h.applyUpstreamStockToProducts(products)
 
 	// 专属价整页读一次，避免每个 SKU 都查库。
 	priceBook := h.loadUserPriceBook(userID)
@@ -200,9 +199,6 @@ func (h *Handler) GetProduct(c *gin.Context) {
 		logger.Warnw("upstream_apply_stock_counts_failed", "error", err)
 	}
 
-	// 补充上游对接商品的 SKU 库存
-	h.applyUpstreamStockToProducts(products)
-
 	// 获取下游用户的会员等级
 	userID := getUpstreamUserID(c)
 	var memberLevelID uint
@@ -215,6 +211,7 @@ func (h *Handler) GetProduct(c *gin.Context) {
 
 	// 解析映射商品的真实交付类型
 	fulfillmentTypeMap := h.resolveEffectiveFulfillmentTypes(products)
+	h.applyUpstreamStockToProducts(products)
 
 	successResponse(c, gin.H{
 		"ok":      true,
@@ -247,9 +244,12 @@ func (h *Handler) applyUpstreamStockToProducts(products []productdomain.Product)
 func (h *Handler) resolveEffectiveFulfillmentTypes(products []productdomain.Product) map[uint]string {
 	result := make(map[uint]string)
 	var mappedIDs []uint
-	for _, p := range products {
+	byID := make(map[uint]*productdomain.Product)
+	for i := range products {
+		p := &products[i]
 		if p.IsMapped && p.FulfillmentType == constants.FulfillmentTypeUpstream {
 			mappedIDs = append(mappedIDs, p.ID)
+			byID[p.ID] = p
 		}
 	}
 	if len(mappedIDs) == 0 {
@@ -261,6 +261,11 @@ func (h *Handler) resolveEffectiveFulfillmentTypes(products []productdomain.Prod
 		return result
 	}
 	for _, m := range mappings {
+		if p := byID[m.LocalProductID]; p != nil && siteconnectioncontract.UsesLocalCatalog(m.Connection) {
+			p.FulfillmentType = constants.FulfillmentTypeManual
+			result[p.ID] = constants.FulfillmentTypeManual
+			continue
+		}
 		ft := m.UpstreamFulfillmentType
 		if ft != constants.FulfillmentTypeAuto {
 			ft = constants.FulfillmentTypeManual

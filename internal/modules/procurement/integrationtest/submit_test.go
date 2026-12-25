@@ -5,14 +5,25 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
+	"time"
 
+	"github.com/dujiao-next/internal/crypto"
+	gptapp "github.com/dujiao-next/internal/modules/gptcard/application"
+	gptcontract "github.com/dujiao-next/internal/modules/gptcard/contract"
+	gptdomain "github.com/dujiao-next/internal/modules/gptcard/domain"
+	gptstore "github.com/dujiao-next/internal/modules/gptcard/infrastructure/gormstore"
 	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
+	"github.com/dujiao-next/internal/shared/jsonmap"
+	"github.com/dujiao-next/internal/shared/money"
+	"github.com/shopspring/decimal"
 
 	mappingdomain "github.com/dujiao-next/internal/modules/catalog/mapping/domain"
 
 	"github.com/dujiao-next/internal/constants"
 	procurementcontract "github.com/dujiao-next/internal/modules/procurement/contract"
+	procurementgormstore "github.com/dujiao-next/internal/modules/procurement/infrastructure/gormstore"
 	siteconnectionapp "github.com/dujiao-next/internal/modules/siteconnection/application"
 )
 
@@ -22,6 +33,10 @@ func TestSubmitToUpstream_Success(t *testing.T) {
 	db := setupProcurementTestDB(t)
 
 	order := createProcTestOrder(t, db, "PROC-SUBMIT-001", constants.OrderStatusPaid, constants.FulfillmentTypeUpstream)
+	parent := createProcTestOrder(t, db, "PROC-SUBMIT-PARENT", constants.OrderStatusPaid, constants.FulfillmentTypeUpstream)
+	if err := db.Model(order).Update("parent_id", parent.ID).Error; err != nil {
+		t.Fatal(err)
+	}
 	// 创建 product mapping 和 sku mapping
 	pm := &mappingdomain.Mapping{
 		ConnectionID:      1,
@@ -46,8 +61,6 @@ func TestSubmitToUpstream_Success(t *testing.T) {
 			"order_id": 999,
 			"order_no": "UP-999",
 			"status":   "accepted",
-			"amount":   "50.00",
-			"currency": "CNY",
 		})
 	}))
 	defer server.Close()
@@ -81,12 +94,21 @@ func TestSubmitToUpstream_Success(t *testing.T) {
 	if updatedProc.UpstreamOrderID != 999 {
 		t.Errorf("expected upstream_order_id=999, got %d", updatedProc.UpstreamOrderID)
 	}
+	if updatedProc.UpstreamOrderNo != "UP-999" {
+		t.Errorf("expected upstream_order_no=UP-999, got %q", updatedProc.UpstreamOrderNo)
+	}
 
 	// 验证本地订单状态 = fulfilling
 	var updatedOrder orderdomain.Order
 	db.First(&updatedOrder, order.ID)
 	if updatedOrder.Status != constants.OrderStatusFulfilling {
 		t.Errorf("expected order status %q, got %q", constants.OrderStatusFulfilling, updatedOrder.Status)
+	}
+	if err := db.First(parent, parent.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if parent.Status != constants.OrderStatusFulfilling {
+		t.Errorf("expected parent status %q, got %q", constants.OrderStatusFulfilling, parent.Status)
 	}
 }
 
@@ -368,6 +390,214 @@ func TestSubmitToUpstream_StatusChangedDuringRequest_KeepsStatusAndRecordsUpstre
 			if updated.Status != concurrent || updated.UpstreamOrderID != 999 || updated.UpstreamOrderNo != "UP-999" {
 				t.Fatalf("expected status=%q with upstream order recorded, got status=%q upstream_order_id=%d no=%q",
 					concurrent, updated.Status, updated.UpstreamOrderID, updated.UpstreamOrderNo)
+			}
+		})
+	}
+}
+
+type retryRecordingQueue struct {
+	submitted []uint
+	delays    []time.Duration
+}
+
+func (q *retryRecordingQueue) EnqueueSubmit(id uint, delay time.Duration) error {
+	q.submitted = append(q.submitted, id)
+	q.delays = append(q.delays, delay)
+	return nil
+}
+
+func (*retryRecordingQueue) EnqueuePoll(uint, time.Duration) error { return nil }
+
+var _ procurementcontract.Enqueuer = (*retryRecordingQueue)(nil)
+
+func TestRetryManualResetsRejectedProcurementAndQueuesSubmission(t *testing.T) {
+	db := setupProcurementTestDB(t)
+	localOrder := createProcTestOrder(t, db, "PROC-MANUAL-RETRY-001", constants.OrderStatusPaid, constants.FulfillmentTypeUpstream)
+	proc := createTestProcurementOrder(t, db, 1, localOrder.ID, localOrder.OrderNo, constants.ProcurementStatusRejected)
+	nextRetry := time.Now().Add(time.Minute)
+	if err := db.Model(proc).Updates(map[string]any{
+		"retry_count":   4,
+		"next_retry_at": nextRetry,
+		"error_message": "invalid session",
+	}).Error; err != nil {
+		t.Fatalf("set retry state: %v", err)
+	}
+
+	queue := &retryRecordingQueue{}
+	service := newTestProcurementServiceWithQueue(db, nil, queue)
+	if err := service.RetryManual(proc.ID); err != nil {
+		t.Fatalf("RetryManual: %v", err)
+	}
+
+	var updated ProcurementOrder
+	if err := db.First(&updated, proc.ID).Error; err != nil {
+		t.Fatalf("reload procurement order: %v", err)
+	}
+	if updated.Status != constants.ProcurementStatusPending || updated.RetryCount != 0 || updated.NextRetryAt != nil || updated.ErrorMessage != "" {
+		t.Fatalf("manual retry did not reset procurement state: %+v", updated)
+	}
+	if len(queue.submitted) != 1 || queue.submitted[0] != proc.ID || len(queue.delays) != 1 || queue.delays[0] != 0 {
+		t.Fatalf("expected immediate submit job for procurement %d, got ids=%v delays=%v", proc.ID, queue.submitted, queue.delays)
+	}
+}
+
+func TestRegionalProcurementFunds(t *testing.T) {
+	for _, tc := range []struct{ result, region, currency, balance string }{
+		{"succeeded", "US", "USD", "40.01"},
+		{"succeeded", "CL", "CLP", "40.00"},
+		{"failed", "EG", "EGP", "50.00"},
+		{"timeout", "PH", "PHP", "50.00"},
+		{"timeout", "EG", "EGP", "50.00"},
+		{"declined", "PH", "PHP", "50.00"},
+	} {
+		t.Run(tc.region+tc.result, func(t *testing.T) {
+			db := setupProcurementTestDB(t)
+			if err := db.AutoMigrate(&gptdomain.Card{}, &gptdomain.Reservation{}, &gptdomain.ExchangeRate{}); err != nil {
+				t.Fatal(err)
+			}
+			store := gptstore.New(db).WithUnconfirmedCharges(procurementgormstore.UnconfirmedGPTCharges)
+			cards := gptapp.NewService(store, "test-key")
+			if err := cards.SetExchangeRate(decimal.NewFromInt(7), nil); err != nil {
+				t.Fatal(err)
+			}
+			if err := cards.Create(gptcontract.CardInput{Name: "mock", Number: "fake", ExpMonth: "01", ExpYear: "32", CVC: "mock", MaxUses: 2, Enabled: true, SupportedRegions: []string{tc.region}}); err != nil {
+				t.Fatal(err)
+			}
+			if err := cards.SetBalance(1, money.FromDecimal(decimal.NewFromInt(50))); err != nil {
+				t.Fatal(err)
+			}
+			order := createProcTestOrder(t, db, "GPT-REGION", constants.OrderStatusPaid, constants.FulfillmentTypeUpstream)
+			cipher, err := crypto.Encrypt(crypto.DeriveKey("test-key"), `{"mock":true}`)
+			if err != nil {
+				t.Fatal(err)
+			}
+			item := order.Items[0]
+			item.SKUSnapshotJSON = jsonmap.JSON{"plan_id": "manual-plan", "region_code": tc.region, "currency": tc.currency}
+			item.ManualFormSubmissionJSON = jsonmap.JSON{"session_cipher": cipher, "regionCode": "bad", "currency": "bad"}
+			item.CostPrice = money.FromDecimal(decimal.NewFromInt(70))
+			if err := db.Save(&item).Error; err != nil {
+				t.Fatal(err)
+			}
+			var posts, gets atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodPost {
+					posts.Add(1)
+					if pending, err := cards.ListPendingReservations(); err != nil || len(pending) != 0 {
+						t.Error("request in progress listed for manual reconciliation")
+					}
+					var req map[string]any
+					if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req["planId"] != "manual-plan" || req["regionCode"] != tc.region || req["currency"] != tc.currency {
+						t.Error("wrong order snapshot")
+					}
+					cardFields, _ := req["card"].(map[string]any)
+					if cardFields["month"] != float64(1) || cardFields["year"] != float64(32) {
+						t.Error("incorrect month/year fields")
+					}
+					switch tc.result {
+					case "timeout":
+						if posts.Load() == 1 {
+							w.WriteHeader(http.StatusGatewayTimeout)
+						} else {
+							_, _ = w.Write([]byte(`{"ok":true,"task":{"id":"retry-task","status":"queued"}}`))
+						}
+					case "declined":
+						w.WriteHeader(http.StatusBadRequest)
+						_, _ = w.Write([]byte(`{"ok":false,"message":"declined"}`))
+					default:
+						_, _ = w.Write([]byte(`{"ok":true,"task":{"id":"mock-task","status":"queued"}}`))
+					}
+					return
+				}
+				gets.Add(1)
+				_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "task": map[string]any{"id": "mock-task", "status": tc.result, "amountMinor": 999, "currency": tc.currency, "diagnostic": map[string]any{"summary": "declined"}}})
+			}))
+			defer server.Close()
+			connSvc := newTestSiteConnectionService(db, "test-key", t.TempDir())
+			conn, err := connSvc.Create(siteconnectionapp.CreateInput{Name: "mock", BaseURL: server.URL, ApiKey: "test-api", Protocol: constants.ConnectionProtocolGPTAPI})
+			if err != nil {
+				t.Fatal(err)
+			}
+			svc := newTestProcurementService(db, connSvc)
+			proc := createTestProcurementOrder(t, db, conn.ID, order.ID, order.OrderNo, constants.ProcurementStatusPending)
+			err = svc.SubmitToUpstream(proc.ID)
+			if tc.result == "timeout" || tc.result == "declined" {
+				if err == nil {
+					t.Fatal("expected failed request")
+				}
+				updated, loadErr := svc.GetByID(proc.ID)
+				if loadErr != nil || updated.Status != constants.ProcurementStatusRejected || updated.TraceID != proc.TraceID {
+					t.Fatalf("unexpected failure: %v %v", err, loadErr)
+				}
+				if tc.result == "timeout" && (svc.RetryManual(proc.ID) == nil || svc.CancelManual(proc.ID) == nil) {
+					t.Fatal("unreconciled timeout retried or canceled")
+				}
+			} else {
+				if err != nil {
+					t.Fatal(err)
+				}
+				card, err := store.Get(1)
+				if err != nil || card.ReservedBalance.StringFixed(2) != "15.00" || card.UsedCount != 0 {
+					t.Fatal("queued request settled prematurely")
+				}
+				for range 2 {
+					if err := svc.PollUpstreamStatus(proc.ID); err != nil {
+						t.Fatal(err)
+					}
+				}
+				updated, err := svc.GetByID(proc.ID)
+				if err != nil || updated.UpstreamAmountMinor != "999" || updated.UpstreamCurrency != tc.currency || (tc.result == "succeeded" && (updated.GPTChargeEstimated != (tc.currency != "USD") || updated.GPTChargeUSDT.Add(decimal.RequireFromString(tc.balance)).StringFixed(2) != "50.00")) {
+					t.Fatalf("missing amount: %+v, %v", updated, err)
+				}
+				if _, _, err := svc.List(procurementcontract.ListFilter{}); err != nil {
+					t.Fatal(err)
+				}
+				if gets.Load() != 1 {
+					t.Fatalf("expected only the status poll, got %d task queries", gets.Load())
+				}
+			}
+			card, err := store.Get(1)
+			if err != nil || posts.Load() != 1 || card.Balance.StringFixed(2) != tc.balance {
+				t.Fatalf("incorrect balance or duplicate request: %v, %d", card.Balance, posts.Load())
+			}
+			switch tc.result {
+			case "timeout":
+				if !card.Enabled || card.ReservedCount != 1 {
+					t.Fatal("unknown result did not retain hold")
+				}
+				if pending, err := cards.ListPendingReservations(); err != nil || len(pending) != 1 {
+					t.Fatalf("timeout missing from reconciliation: %v", err)
+				}
+				if tc.region == "EG" {
+					if err := cards.ReconcileOrderReservation(proc.ID, false, money.Amount{}); err != nil {
+						t.Fatal(err)
+					}
+					if err := svc.RetryManual(proc.ID); err != nil {
+						t.Fatal(err)
+					}
+					if err := svc.SubmitToUpstream(proc.ID); err != nil {
+						t.Fatal(err)
+					}
+					retried, err := svc.GetByID(proc.ID)
+					if err != nil || retried.TraceID != proc.TraceID || retried.UpstreamOrderNo != "retry-task" || posts.Load() != 2 {
+						t.Fatal("manual retry failed to reuse the original order")
+					}
+					return
+				}
+				if err := cards.ReconcileOrderReservation(proc.ID, true, money.FromDecimal(decimal.NewFromInt(12))); err != nil {
+					t.Fatal(err)
+				}
+				reconciled, err := svc.GetByID(proc.ID)
+				if err != nil || reconciled.GPTChargeEstimated || reconciled.GPTChargeUSDT.String() != "12.00" || svc.RetryManual(proc.ID) == nil {
+					t.Fatal("manual charge was not recorded or duplicate charge allowed")
+				}
+			case "failed", "declined":
+				if card.Enabled || card.DisabledReason != "declined" || card.ReservedCount != 0 {
+					t.Fatalf("failure not recorded: %q", card.DisabledReason)
+				}
+			default:
+				if !card.Enabled || card.UsedCount != 1 || card.ReservedCount != 0 {
+					t.Fatal("unexpected final state")
+				}
 			}
 		})
 	}

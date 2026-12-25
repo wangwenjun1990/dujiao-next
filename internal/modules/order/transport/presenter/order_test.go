@@ -57,6 +57,12 @@ func TestOrderDetailOmitsSensitiveFields(t *testing.T) {
 				TotalPrice:         newMoney("100.00"),
 				Quantity:           1,
 				FulfillmentType:    "upstream",
+				ManualFormSubmissionJSON: jsonmap.JSON{
+					"session_cipher": "encrypted-session",
+					"proxy_cipher":   "encrypted-proxy",
+					"session_json":   jsonmap.JSON{"accessToken": "session-token"},
+					"proxy":          "http://secret-proxy",
+				},
 			},
 		},
 		Fulfillment: &fulfillmentdomain.Fulfillment{
@@ -75,9 +81,11 @@ func TestOrderDetailOmitsSensitiveFields(t *testing.T) {
 
 	// 敏感字段不应出现
 	sensitiveFields := []string{
+		"session_cipher", "proxy_cipher",
 		"client_ip", "affiliate_profile_id", "affiliate_code",
 		"coupon_id", "promotion_id", "member_level_id",
 		"user_id", "guest_password", "updated_at",
+		"encrypted-session", "encrypted-proxy", "session-token", "secret-proxy",
 		"cost_price", "order_id", "product_id", "sku_id",
 		"delivered_by", "parent_id",
 	}
@@ -89,6 +97,7 @@ func TestOrderDetailOmitsSensitiveFields(t *testing.T) {
 
 	// 公开字段应存在
 	publicFields := []string{
+		"gpt_session_submitted",
 		"order_no", "total_amount", "status", "currency",
 		"guest_email", "original_unit_price", "unit_price",
 		"original_total_price", "fulfillment_type",
@@ -105,6 +114,59 @@ func TestOrderDetailOmitsSensitiveFields(t *testing.T) {
 	}
 	if !strings.Contains(jsonStr, `"manual"`) {
 		t.Error("fulfillment type should be manual after masking")
+	}
+}
+
+func TestOrderItemSeparatesCustomFieldsFromGPTSubmission(t *testing.T) {
+	fields := jsonmap.JSON{"card": "membership", "proxy": "agent", "cipher_model": "model"}
+	item := orderdomain.OrderItem{
+		ManualFormSchemaSnapshotJSON: jsonmap.JSON{"fields": []jsonmap.JSON{{"key": "card"}, {"key": "proxy"}, {"key": "cipher_model"}}},
+		ManualFormSubmissionJSON:     fields,
+	}
+	got := newOrderItemResp(&item).ManualFormSubmission
+	for key, value := range fields {
+		if got[key] != value {
+			t.Errorf("missing custom field %q", key)
+		}
+	}
+	for _, legacy := range []orderdomain.OrderItem{
+		{ManualFormSchemaSnapshotJSON: jsonmap.JSON{"gpt_api": true}, ManualFormSubmissionJSON: fields},
+		{SKUSnapshotJSON: jsonmap.JSON{"local_stock": true}, ManualFormSubmissionJSON: fields},
+		{ManualFormSubmissionJSON: jsonmap.JSON{"session_cipher": "encrypted", "proxy": "private"}},
+		{ManualFormSubmissionJSON: jsonmap.JSON{"proxy_cipher": "encrypted", "card": "private"}},
+		{ManualFormSubmissionJSON: jsonmap.JSON{"session_json": "private", "card": "private"}},
+	} {
+		if len(newOrderItemResp(&legacy).ManualFormSubmission) != 0 {
+			t.Error("GPT submission exposed in order details")
+		}
+	}
+}
+
+func TestOrderDetailTracksGPTSessionSubmissionOnChild(t *testing.T) {
+	order := &orderdomain.Order{
+		ID:      1,
+		OrderNo: "ORD-CHILD-SESSION",
+		Status:  "paid",
+		Children: []orderdomain.Order{{
+			ID:      2,
+			OrderNo: "ORD-CHILD-SESSION-01",
+			Status:  "paid",
+			Items: []orderdomain.OrderItem{{
+				ManualFormSubmissionJSON: jsonmap.JSON{"session_cipher": "encrypted-session"},
+			}},
+		}},
+	}
+
+	detail := NewOrderDetailTruncated(order)
+	if !detail.GPTSessionSubmitted {
+		t.Fatal("parent order detail should indicate a session submitted on a child order")
+	}
+	if len(detail.Children) != 1 || !detail.Children[0].GPTSessionSubmitted {
+		t.Fatal("child order detail should indicate that the GPT session was submitted")
+	}
+	data, err := json.Marshal(detail)
+	if err != nil || !strings.Contains(string(data), `"gpt_session_submitted":true`) || strings.Contains(string(data), "encrypted-session") {
+		t.Fatal("guest detail should expose only the submission flag")
 	}
 }
 

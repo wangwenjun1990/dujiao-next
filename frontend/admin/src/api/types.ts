@@ -83,6 +83,7 @@ export interface AdminProduct {
   auto_stock_locked: number
   auto_stock_sold: number
   is_mapped: boolean
+  is_gpt_api?: boolean
   is_active: boolean
   sort_order: number
   created_at: string
@@ -581,6 +582,27 @@ export interface AdminUserLoginLog {
   created_at: string
 }
 
+export interface AdminUpstreamRequestLog {
+  id: number
+  request_id: string
+  connection_id: number
+  connection_name: string
+  protocol: string
+  merchant_card_id: number
+  merchant_card_last4: string
+  method: string
+  url: string
+  request_headers: string
+  request_body: string
+  status_code: number
+  response_headers: string
+  response_body: string
+  duration_ms: number
+  attempt: number
+  error: string
+  created_at: string
+}
+
 // --- SiteConnection ---
 export interface AdminSiteConnection {
   id: number
@@ -640,6 +662,9 @@ export interface AdminProcurementOrder {
   upstream_order_no?: string
   status: string
   upstream_amount: number
+  upstream_amount_minor?: string
+  gpt_charge_usdt?: string
+  gpt_charge_estimated?: boolean
   upstream_currency: string
   local_sell_amount: number
   local_sell_currency: string
@@ -1261,4 +1286,35 @@ export interface AdminResellerOperationsFinance {
     negative_balance_accounts: number
     frozen_balance_accounts: number
   }>
+}
+
+export interface AdminGPTCard {
+  id: number
+  name: string
+  masked: string
+  max_uses: number
+  used_count: number
+  balance_usdt: string
+  reserved_balance_usdt: string
+  available_balance_usdt: string
+  consecutive_failures: number
+  enabled: boolean
+  disabled_reason?: string
+  supported_regions: string[]
+  credentials_locked: boolean
+  sort_order: number
+}
+
+export interface AdminGPTCardPendingReservation {
+  procurement_order_id: number
+  card_id: number
+  reserved_amount_usdt: string
+  expected_charge_usdt: string
+  status: string
+  updated_at: string
+}
+
+export interface AdminGPTCardExchangeRate {
+  cny_per_usdt: string
+  safety_reserve_usdt: string
 }

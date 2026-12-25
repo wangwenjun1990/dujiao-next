@@ -53,7 +53,8 @@ func (s *session) RetryIntervals() string { return s.connection.RetryIntervals }
 
 func (s *session) CreateOrder(ctx context.Context, request procurementcontract.CreateOrderRequest) (*procurementcontract.CreateOrderResult, error) {
 	result, err := s.adapter.CreateOrder(ctx, upstream.CreateUpstreamOrderReq{
-		SKUID: request.SKUID, Quantity: request.Quantity, ManualFormData: request.ManualFormData,
+		GPTPlanID: request.GPTPlanID, GPTRegion: request.GPTRegion, GPTCurrency: request.GPTCurrency,
+		SKUID: request.SKUID, Quantity: request.Quantity, ManualFormData: request.ManualFormData, MerchantCardID: request.MerchantCardID, MerchantCardLast4: request.MerchantCardLast4,
 		DownstreamOrderNo: request.DownstreamOrderNo, TraceID: request.TraceID, CallbackURL: request.CallbackURL,
 	})
 	if err != nil {
@@ -61,7 +62,7 @@ func (s *session) CreateOrder(ctx context.Context, request procurementcontract.C
 	}
 	return &procurementcontract.CreateOrderResult{
 		OK: result.OK, OrderID: result.OrderID, OrderNo: result.OrderNo,
-		Status: result.Status, Amount: result.Amount, Currency: result.Currency,
+		Status: result.Status, Amount: result.Amount, AmountMinor: result.AmountMinor, Currency: result.Currency,
 		ErrorCode: result.ErrorCode, ErrorMessage: result.ErrorMessage,
 	}, nil
 }
@@ -73,7 +74,29 @@ func (s *session) GetOrder(ctx context.Context, orderID uint) (*procurementcontr
 	}
 	result := &procurementcontract.UpstreamOrder{
 		OrderID: detail.OrderID, OrderNo: detail.OrderNo, Status: detail.Status,
-		Amount: detail.Amount, RefundedAmount: detail.RefundedAmount,
+		FailureReason: detail.FailureReason, Amount: detail.Amount, AmountMinor: detail.AmountMinor, RefundedAmount: detail.RefundedAmount,
+		Currency: detail.Currency, RefundRecords: detail.RefundRecords,
+	}
+	if detail.Fulfillment != nil {
+		result.Fulfillment = fromUpstreamFulfillment(detail.Fulfillment)
+	}
+	return result, nil
+}
+
+func (s *session) GetOrderByNo(ctx context.Context, orderNo string) (*procurementcontract.UpstreamOrder, error) {
+	lookup, ok := s.adapter.(interface {
+		GetOrderByNo(context.Context, string) (*upstream.UpstreamOrderDetail, error)
+	})
+	if !ok {
+		return nil, fmt.Errorf("upstream protocol does not support string order IDs")
+	}
+	detail, err := lookup.GetOrderByNo(ctx, orderNo)
+	if err != nil {
+		return nil, err
+	}
+	result := &procurementcontract.UpstreamOrder{
+		OrderID: detail.OrderID, OrderNo: detail.OrderNo, Status: detail.Status,
+		FailureReason: detail.FailureReason, Amount: detail.Amount, AmountMinor: detail.AmountMinor, RefundedAmount: detail.RefundedAmount,
 		Currency: detail.Currency, RefundRecords: detail.RefundRecords,
 	}
 	if detail.Fulfillment != nil {
@@ -88,6 +111,16 @@ func (s *session) CancelOrder(ctx context.Context, orderID uint) error {
 		return fmt.Errorf("%w: %v", procurementcontract.ErrUpstreamCancelRefused, err)
 	}
 	return err
+}
+
+func (s *session) CancelOrderByNo(ctx context.Context, orderNo string) error {
+	lookup, ok := s.adapter.(interface {
+		CancelOrderByNo(context.Context, string) error
+	})
+	if !ok {
+		return fmt.Errorf("upstream protocol does not support string order cancellation: %w", procurementcontract.ErrUpstreamCancelRefused)
+	}
+	return lookup.CancelOrderByNo(ctx, orderNo)
 }
 
 func fromUpstreamFulfillment(value *upstream.UpstreamFulfillment) *procurementcontract.Fulfillment {

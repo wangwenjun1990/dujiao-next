@@ -88,6 +88,22 @@ func (s *Store) NewLifecycle(
 	return NewLifecycle(s.db, queueClient, settings, defaultEmailConfig)
 }
 
+func (l *Lifecycle) MarkUpstreamAccepted(orderID uint, parentID *uint, now time.Time) error {
+	return l.db.Transaction(func(tx *gorm.DB) error {
+		// 受理响应可能晚于交付或退款，不能把已经推进的状态覆盖回交付中。
+		advance := func(id uint) *gorm.DB {
+			return tx.Model(&lifecycleOrderRecord{}).
+				Where("id = ? AND status = ?", id, constants.OrderStatusPaid).
+				Updates(map[string]interface{}{"status": constants.OrderStatusFulfilling, "updated_at": now})
+		}
+		result := advance(orderID)
+		if result.Error != nil || result.RowsAffected == 0 || parentID == nil {
+			return result.Error
+		}
+		return advance(*parentID).Error
+	})
+}
+
 func (l *Lifecycle) DeliverUpstreamOrder(orderID uint, fulfillment *procurementcontract.Fulfillment, now time.Time) (bool, error) {
 	delivered := false
 	err := l.db.Transaction(func(tx *gorm.DB) error {

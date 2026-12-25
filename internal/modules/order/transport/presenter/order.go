@@ -82,6 +82,7 @@ type OrderDetail struct {
 	CanceledAt               *time.Time        `json:"canceled_at"`
 	CreatedAt                time.Time         `json:"created_at"`
 	AllowedPaymentChannelIDs []uint            `json:"allowed_payment_channel_ids,omitempty"`
+	GPTSessionSubmitted      bool              `json:"gpt_session_submitted,omitempty"`
 	RefundRecords            []OrderRefundResp `json:"refund_records,omitempty"`
 	Items                    []OrderItemResp   `json:"items,omitempty"`
 	Fulfillment              *FulfillmentResp  `json:"fulfillment,omitempty"`
@@ -123,6 +124,9 @@ func NewOrderDetail(o *orderdomain.Order) OrderDetail {
 	paid := o.PaidAt != nil
 	for _, item := range o.Items {
 		resp := newOrderItemResp(&item)
+		if item.HasGPTSessionSubmission() {
+			d.GPTSessionSubmitted = true
+		}
 		if !paid {
 			resp.Instructions = nil
 		}
@@ -133,7 +137,11 @@ func NewOrderDetail(o *orderdomain.Order) OrderDetail {
 		d.Fulfillment = &fr
 	}
 	for i := range o.Children {
-		d.Children = append(d.Children, NewOrderDetail(&o.Children[i]))
+		child := NewOrderDetail(&o.Children[i])
+		if child.GPTSessionSubmitted {
+			d.GPTSessionSubmitted = true
+		}
+		d.Children = append(d.Children, child)
 	}
 	return d
 }
@@ -197,10 +205,24 @@ func newOrderItemResp(item *orderdomain.OrderItem) OrderItemResp {
 		WholesaleDiscountAmount:  item.WholesaleDiscount,
 		FulfillmentType:          ft,
 		ManualFormSchemaSnapshot: item.ManualFormSchemaSnapshotJSON,
-		ManualFormSubmission:     item.ManualFormSubmissionJSON,
+		ManualFormSubmission:     publicManualSubmission(item),
 		Instructions:             item.InstructionsJSON,
 	}
 	// 注意：CostPrice 不在 DTO 中，白名单模式天然排除
+}
+
+func publicManualSubmission(item *orderdomain.OrderItem) jsonmap.JSON {
+	if item.ManualFormSchemaSnapshotJSON["gpt_api"] == true || item.SKUSnapshotJSON["local_stock"] == true {
+		return jsonmap.JSON{}
+	}
+	// 旧充值订单可能没有 GPT 标记，内部会话字段与整份提交都不能返回。
+	for key := range item.ManualFormSubmissionJSON {
+		switch strings.ToLower(key) {
+		case "session_cipher", "proxy_cipher", "session_json":
+			return jsonmap.JSON{}
+		}
+	}
+	return item.ManualFormSubmissionJSON
 }
 
 // FulfillmentResp 交付记录响应

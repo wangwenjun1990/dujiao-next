@@ -430,10 +430,22 @@ const navGroups = computed<NavGroup[]>(() => {
       icon: Link,
       items: [
         {
+          label: t('admin.navItems.gptCards'),
+          to: '/gpt-cards',
+          icon: CreditCard,
+          permission: 'GET:/admin/gpt-cards',
+        },
+        {
           label: t('admin.navItems.siteConnections'),
           to: '/site-connections',
           icon: Link,
           permission: 'GET:/admin/site-connections',
+        },
+        {
+          label: t('admin.navItems.upstreamRequestLogs'),
+          to: '/upstream-request-logs',
+          icon: ScrollText,
+          permission: 'GET:/admin/upstream-request-logs',
         },
         {
           label: t('admin.navItems.productMappings'),

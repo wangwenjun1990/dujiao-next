@@ -335,6 +335,14 @@ const getOrderTitle = (order: ProcurementOrderWithRelations) => {
   return order.local_order_no || '-'
 }
 
+const upstreamAmountText = (order: ProcurementOrderWithRelations) => {
+  if (order.upstream_amount_minor) {
+    return t('procurement.detail.amountMinor', { amount: order.upstream_amount_minor, currency: order.upstream_currency })
+  }
+  return order.upstream_amount && String(order.upstream_amount) !== '0.00'
+    ? formatMoney(order.upstream_amount, order.upstream_currency || order.currency) : '-'
+}
+
 const getExchangeRate = (order: ProcurementOrderWithRelations) => {
   const rate = order.connection?.exchange_rate
   return rate && rate > 0 ? rate : 1
@@ -626,7 +634,7 @@ onMounted(() => {
             </div>
             <div>
               <span class="text-muted-foreground">{{ t('procurement.columns.upstreamAmount') }}</span>
-              <div class="mt-0.5 font-medium text-foreground">{{ order.upstream_amount && String(order.upstream_amount) !== '0.00' ? formatMoney(order.upstream_amount, order.upstream_currency || order.currency) : '-' }}</div>
+              <div class="mt-0.5 font-medium text-foreground">{{ upstreamAmountText(order) }}</div>
             </div>
             <div v-if="localCostAmount(order) !== null">
               <span class="text-muted-foreground">{{ t('procurement.columns.localCost') }}</span>
@@ -743,8 +751,12 @@ onMounted(() => {
               <div class="rounded-md border border-border bg-muted/20 p-4 text-center">
                 <div class="text-xs text-muted-foreground">{{ t('procurement.columns.upstreamAmount') }}</div>
                 <div class="mt-1 text-lg font-bold">
-                  {{ detailOrder.upstream_amount && String(detailOrder.upstream_amount) !== '0.00' ? formatMoney(detailOrder.upstream_amount, detailOrder.upstream_currency || detailOrder.currency) : '-' }}
+                  {{ upstreamAmountText(detailOrder) }}
                 </div>
+              </div>
+              <div v-if="Number(detailOrder.gpt_charge_usdt) > 0" class="rounded-md border border-border bg-muted/20 p-4 text-center">
+                <div class="text-xs text-muted-foreground">{{ t(detailOrder.gpt_charge_estimated ? 'procurement.detail.estimatedCharge' : 'procurement.detail.cardCharge') }}</div>
+                <div class="mt-1 text-lg font-bold">{{ formatMoney(Number(detailOrder.gpt_charge_usdt), 'USDT') }}</div>
               </div>
               <div v-if="localCostAmount(detailOrder) !== null" class="rounded-md border border-border bg-muted/20 p-4 text-center">
                 <div class="text-xs text-muted-foreground">{{ t('procurement.columns.localCost') }}</div>

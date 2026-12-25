@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	mappingdomain "github.com/dujiao-next/internal/modules/catalog/mapping/domain"
+	siteconnectioncontract "github.com/dujiao-next/internal/modules/siteconnection/contract"
 
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
 
@@ -111,6 +112,19 @@ func (h *PublicHandler) decorateUpstreamStock(product *productdomain.Product, it
 		item.Product.FulfillmentType = constants.FulfillmentTypeManual
 		item.StockStatus = constants.ProductStockStatusInStock
 		item.IsSoldOut = false
+		return
+	}
+	if siteconnectioncontract.UsesLocalCatalog(mapping.Connection) {
+		// GPT 采购仍走上游连接，前台库存改用本地启用 SKU 汇总。
+		item.Product.IsGPTAPI = strings.EqualFold(strings.TrimSpace(mapping.Connection.Protocol), constants.ConnectionProtocolGPTAPI)
+		item.Product.FulfillmentType = constants.FulfillmentTypeManual
+		if item.Product.IsGPTAPI {
+			item.Product.ManualFormSchemaJSON = map[string]interface{}{"post_payment": true, "gpt_api": true, "fields": []interface{}{}}
+			item.Product.MaxPurchaseQuantity = 1
+		}
+		item.ManualStockAvailable = productdomain.ActiveSKUStock(item.Product.SKUs)
+		item.StockStatus = domaincatalog.StorefrontStockPolicy().Status(int64(item.ManualStockAvailable))
+		item.IsSoldOut = item.StockStatus == constants.ProductStockStatusOutOfStock
 		return
 	}
 

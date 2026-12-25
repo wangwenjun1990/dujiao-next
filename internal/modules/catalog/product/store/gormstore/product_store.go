@@ -9,6 +9,7 @@ import (
 
 	productcontract "github.com/dujiao-next/internal/modules/catalog/product/contract"
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
+	siteconnectioncontract "github.com/dujiao-next/internal/modules/siteconnection/contract"
 
 	"github.com/dujiao-next/internal/persistence/gormutil"
 
@@ -149,6 +150,11 @@ func applyStockStatusFilter(query *gorm.DB, status string, lowStockThreshold int
 	// upstream 库存子查询（通过 product_mappings + sku_mappings）
 	const upstreamUnlimitedExists = "EXISTS (SELECT 1 FROM product_mappings pm JOIN sku_mappings sm ON sm.product_mapping_id = pm.id AND sm.deleted_at IS NULL WHERE pm.local_product_id = products.id AND pm.deleted_at IS NULL AND sm.upstream_stock = -1)"
 	const upstreamStockSum = "COALESCE((SELECT SUM(CASE WHEN sm.upstream_stock > 0 THEN sm.upstream_stock ELSE 0 END) FROM product_mappings pm JOIN sku_mappings sm ON sm.product_mapping_id = pm.id AND sm.deleted_at IS NULL WHERE pm.local_product_id = products.id AND pm.deleted_at IS NULL), 0)"
+	protocols := siteconnectioncontract.LocalCatalogProtocols()
+	const localCatalogExists = "EXISTS (SELECT 1 FROM product_mappings pm JOIN site_connections sc ON sc.id = pm.connection_id AND sc.deleted_at IS NULL WHERE pm.local_product_id = products.id AND pm.deleted_at IS NULL AND LOWER(TRIM(sc.protocol)) IN ?)"
+
+	const remoteStock = "fulfillment_type = 'upstream' AND NOT " + localCatalogExists
+	const localSKUStock = "fulfillment_type = 'upstream' AND " + localCatalogExists
 
 	switch status {
 	case "low":
@@ -156,35 +162,41 @@ func applyStockStatusFilter(query *gorm.DB, status string, lowStockThreshold int
 		condition := fmt.Sprintf("("+
 			"(fulfillment_type = 'manual' AND (((%s) AND NOT (%s) AND (%s) <= 0) OR (NOT (%s) AND manual_stock_total = 0)))"+
 			" OR (fulfillment_type = 'auto' AND (%s) >= 0 AND (%s) <= ?)"+
-			" OR (fulfillment_type = 'upstream' AND NOT (%s) AND (%s) = 0)"+
+			" OR ("+remoteStock+" AND NOT (%s) AND (%s) = 0)"+
+			" OR ("+localSKUStock+" AND NOT (%s) AND (%s) <= 0)"+
 			")",
 			manualActiveSKUExists, manualUnlimitedSKUExists, manualSKURemaining, manualActiveSKUExists,
 			autoStockCount, autoStockCount,
 			upstreamUnlimitedExists, upstreamStockSum,
+			manualUnlimitedSKUExists, manualSKURemaining,
 		)
-		return query.Where(condition, lowStockThreshold)
+		return query.Where(condition, lowStockThreshold, protocols, protocols)
 	case "normal":
 		// manual: 非无限且剩余 > 0 | auto: 可用卡密 > 低库存阈值 | upstream: 非无限且库存和 > 0
 		condition := fmt.Sprintf("("+
 			"(fulfillment_type = 'manual' AND (((%s) AND NOT (%s) AND (%s) > 0) OR (NOT (%s) AND manual_stock_total > 0)))"+
 			" OR (fulfillment_type = 'auto' AND (%s) > ?)"+
-			" OR (fulfillment_type = 'upstream' AND NOT (%s) AND (%s) > 0)"+
+			" OR ("+remoteStock+" AND NOT (%s) AND (%s) > 0)"+
+			" OR ("+localSKUStock+" AND NOT (%s) AND (%s) > 0)"+
 			")",
 			manualActiveSKUExists, manualUnlimitedSKUExists, manualSKURemaining, manualActiveSKUExists,
 			autoStockCount,
 			upstreamUnlimitedExists, upstreamStockSum,
+			manualUnlimitedSKUExists, manualSKURemaining,
 		)
-		return query.Where(condition, lowStockThreshold)
+		return query.Where(condition, lowStockThreshold, protocols, protocols)
 	case "unlimited":
 		// manual: 有无限 SKU | upstream: 有无限库存的映射
 		condition := fmt.Sprintf("("+
 			"(fulfillment_type = 'manual' AND ((%s) OR (NOT (%s) AND manual_stock_total = -1)))"+
-			" OR (fulfillment_type = 'upstream' AND (%s))"+
+			" OR ("+remoteStock+" AND (%s))"+
+			" OR ("+localSKUStock+" AND (%s))"+
 			")",
 			manualUnlimitedSKUExists, manualActiveSKUExists,
 			upstreamUnlimitedExists,
+			manualUnlimitedSKUExists,
 		)
-		return query.Where(condition)
+		return query.Where(condition, protocols, protocols)
 	default:
 		return query
 	}

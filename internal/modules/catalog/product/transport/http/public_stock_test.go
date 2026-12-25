@@ -1,7 +1,12 @@
 package producthttp
 
 import (
+	"github.com/dujiao-next/internal/shared/money"
+	"github.com/shopspring/decimal"
 	"testing"
+
+	mappingdomain "github.com/dujiao-next/internal/modules/catalog/mapping/domain"
+	siteconnectiondomain "github.com/dujiao-next/internal/modules/siteconnection/domain"
 
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
 
@@ -154,5 +159,72 @@ func TestPublicProductResponseRangeModeReturnsBucketOnly(t *testing.T) {
 	}
 	if sku.ManualStockTotal == 42 {
 		t.Fatalf("expected sku manual stock to be masked, got exact value %d", sku.ManualStockTotal)
+	}
+}
+
+type gptProductMapping struct{}
+
+func (gptProductMapping) GetByLocalProductID(uint) (*mappingdomain.Mapping, error) {
+	return &mappingdomain.Mapping{Connection: &siteconnectiondomain.Connection{Protocol: constants.ConnectionProtocolGPTAPI}}, nil
+}
+
+func TestPublicGPTStockUsesOnlyEnabledSKUs(t *testing.T) {
+	h := PublicHandler{mappings: gptProductMapping{}}
+	for _, tc := range []struct {
+		enabled     bool
+		stock, want int
+	}{
+		{true, 4, 4}, {true, 0, 0}, {false, -1, 0}, {true, -1, -1},
+	} {
+		p := productdomain.Product{
+			ID: 1, IsMapped: true, FulfillmentType: constants.FulfillmentTypeUpstream, ManualStockTotal: 99,
+			SKUs: []productdomain.ProductSKU{{ID: 1, IsActive: tc.enabled, ManualStockTotal: tc.stock, ManualStockLocked: 2}},
+		}
+		got, err := h.decoratePublicProduct(&p, nil)
+		if err != nil || !got.IsGPTAPI || got.MaxPurchaseQuantity != 1 || got.ManualStockAvailable != tc.want || got.IsSoldOut != (tc.want == 0) {
+			t.Fatalf("case %+v: stock=%d soldOut=%t GPT=%t limit=%d err=%v", tc, got.ManualStockAvailable, got.IsSoldOut, got.IsGPTAPI, got.MaxPurchaseQuantity, err)
+		}
+	}
+}
+
+func (g gptProductMapping) ListByLocalProductIDs(ids []uint) ([]mappingdomain.Mapping, error) {
+	mapping, err := g.GetByLocalProductID(ids[0])
+	mapping.LocalProductID = ids[0]
+	return []mappingdomain.Mapping{*mapping}, err
+}
+
+func (gptProductMapping) ListByProductMapping(uint) ([]mappingdomain.SKUMapping, error) {
+	panic("GPT stock must not read upstream SKU mappings")
+}
+
+func TestAdminGPTStockShowsLocalStockAndPurchaseLimit(t *testing.T) {
+	h := AdminProductHandler{mappings: gptProductMapping{}, skuMappings: gptProductMapping{}}
+	products := []productdomain.Product{{
+		ID: 1, IsMapped: true, FulfillmentType: constants.FulfillmentTypeUpstream, ManualStockTotal: 99,
+		SKUs: []productdomain.ProductSKU{
+			{IsActive: true, ManualStockTotal: 3, ManualStockLocked: 2},
+			{IsActive: false, ManualStockTotal: -1},
+		},
+	}}
+	h.applyUpstreamDisplayTypes(products)
+	got := products[0]
+	if !got.IsGPTAPI || !got.IsMapped || got.FulfillmentType != constants.FulfillmentTypeManual ||
+		got.ManualStockTotal != 3 || got.MaxPurchaseQuantity != 1 {
+		t.Fatalf("unexpected GPT display: %+v", got)
+	}
+}
+
+func TestGPTListPriceUsesLowestActiveSaleWithoutChangingDefault(t *testing.T) {
+	p := &productdomain.Product{IsGPTAPI: true, SKUs: []productdomain.ProductSKU{
+		{ID: 1, IsActive: true, PriceAmount: money.FromDecimal(decimal.NewFromInt(20))},
+		{ID: 2, IsActive: true, PriceAmount: money.FromDecimal(decimal.NewFromInt(12))},
+		{ID: 3, IsActive: false, PriceAmount: money.FromDecimal(decimal.NewFromInt(1))},
+	}}
+	if resolvePublicDisplaySKUID(p) != 2 || resolvePublicDisplayPrice(p).StringFixed(2) != "12.00" || p.SKUs[0].ID != 1 {
+		t.Fatal("incorrect GPT price or default")
+	}
+	p.IsGPTAPI = false
+	if resolvePublicDisplaySKUID(p) != 1 {
+		t.Fatal("ordinary display SKU changed")
 	}
 }

@@ -57,6 +57,7 @@ func registerStorefrontRoutes(
 	userCartHandler *carttransport.UserHandler,
 	userOrderHandler *ordertransport.UserHandler,
 	guestOrderHandler *ordertransport.GuestHandler,
+	gptSessionHandler *ordertransport.GPTSessionHandler,
 	orderPreviewHandler *ordertransport.PreviewHandler,
 	orderCreateHandler *ordertransport.CreateHandler,
 	paymentLatestHandler *paymenttransport.LatestHandler,
@@ -98,6 +99,7 @@ func registerStorefrontRoutes(
 	{
 		ordertransport.RegisterGuestCreateRoute(guestWrite, orderCreateHandler)
 		ordertransport.RegisterGuestCreateAndPayRoute(guestWrite, orderCreateHandler)
+		ordertransport.RegisterGPTSessionRoutes(nil, guestWrite, gptSessionHandler)
 		paymenttransport.RegisterGuestWriteRoutes(guestWrite, paymentWriteHandler)
 	}
 
@@ -148,6 +150,7 @@ func registerStorefrontRoutes(
 		ordertransport.RegisterUserPreviewRoute(user, orderPreviewHandler)
 		ordertransport.RegisterUserPaymentChannelsRoute(user, userOrderHandler)
 		ordertransport.RegisterUserReadRoutes(user, userOrderHandler)
+		ordertransport.RegisterGPTSessionRoutes(user, nil, gptSessionHandler)
 		ordertransport.RegisterUserCancelRoute(user, userOrderHandler)
 		paymenttransport.RegisterUserWriteRoutes(user, paymentWriteHandler)
 		paymenttransport.RegisterUserLatestRoute(user, paymentLatestHandler)

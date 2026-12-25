@@ -53,6 +53,7 @@
       />
 
       <div v-else class="space-y-6">
+        <GPTSessionForm :order="order" @submitted="debouncedLoadOrder()" />
         <div class="theme-float rounded-[22px] bg-card p-5 md:p-6">
           <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
             <div>
@@ -439,6 +440,7 @@ import EmptyState from '../components/EmptyState.vue'
 import BreadcrumbNav from '../components/BreadcrumbNav.vue'
 import SmartImage from '../components/SmartImage.vue'
 import { useOrderDetail } from '../composables/useOrderDetail'
+import GPTSessionForm from '../components/GPTSessionForm.vue'
 
 const { t } = useI18n()
 

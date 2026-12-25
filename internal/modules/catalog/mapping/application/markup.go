@@ -27,6 +27,9 @@ func (s *Service) ReapplyMarkup(connectionID uint) (int, error) {
 	if conn == nil {
 		return 0, siteconnectioncontract.ErrNotFound
 	}
+	if siteconnectioncontract.UsesLocalCatalog(conn) {
+		return 0, nil
+	}
 
 	// 配了分类加价时，先补齐旧映射缺失的上游分类 ID，再取分类树用于继承。
 	// 任一步拿不到就整体放弃改价：拿不到父分类只能按默认加价算，
@@ -68,6 +71,9 @@ func (s *Service) ReapplyMarkupLocal(connectionID uint) (int, error) {
 	}
 	if conn == nil {
 		return 0, siteconnectioncontract.ErrNotFound
+	}
+	if siteconnectioncontract.UsesLocalCatalog(conn) {
+		return 0, nil
 	}
 	return s.reapplyMarkupPrices(conn, nil)
 }

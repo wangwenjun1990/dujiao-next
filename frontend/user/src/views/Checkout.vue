@@ -182,6 +182,7 @@
 
           <!-- Payment Channel Selection -->
           <div class="mt-6">
+            <GptSkuPicker :options="gptOptions" :disabled="submitting" @select="selectGptSku" />
             <h3 class="mb-2.5 text-[13px] font-semibold text-muted-foreground">{{ t('checkout.paymentMethod') }}</h3>
 
             <!-- Wallet Balance -->
@@ -270,6 +271,7 @@ import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Alert, AlertDescription } from '@/components/ui/alert'
+import GptSkuPicker from '../components/GptSkuPicker.vue'
 import { useCheckout } from '../composables/useCheckout'
 
 const { t } = useI18n()
@@ -279,7 +281,7 @@ const panelTitle = 'text-[17px] font-bold'
 
 const {
   userAuthStore, getLocalizedText, formatPrice, getImageUrl,
-  isBuyNowMode, cartItems, totalItems, cartItemKey, checkoutItemImage, itemSkuDisplay,
+  isBuyNowMode, cartItems, gptOptions, selectGptSku, totalItems, cartItemKey, checkoutItemImage, itemSkuDisplay,
   itemStockExceeded, itemStockHint,
   checkoutItemCurrency, checkoutItemPriceParts, checkoutItemOriginalPriceParts, checkoutItemHasPriceDiscount,
   manualFormProducts, manualFormData, submitAttempted, getManualFieldLabel, getManualFieldPlaceholder, manualFieldError,

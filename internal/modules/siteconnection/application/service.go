@@ -81,18 +81,23 @@ func (s *Service) Create(input CreateInput) (*siteconnectiondomain.Connection, e
 	if strings.TrimSpace(input.Name) == "" || strings.TrimSpace(input.BaseURL) == "" {
 		return nil, siteconnectioncontract.ErrInvalid
 	}
-	if strings.TrimSpace(input.ApiKey) == "" || strings.TrimSpace(input.ApiSecret) == "" {
-		return nil, siteconnectioncontract.ErrInvalid
-	}
-
 	protocol := strings.TrimSpace(input.Protocol)
 	if protocol == "" {
 		protocol = constants.ConnectionProtocolDujiaoNext
+	} else if strings.EqualFold(protocol, constants.ConnectionProtocolGPTAPI) {
+		protocol = constants.ConnectionProtocolGPTAPI
+	}
+	if strings.TrimSpace(input.ApiKey) == "" || (!strings.EqualFold(protocol, constants.ConnectionProtocolGPTAPI) && strings.TrimSpace(input.ApiSecret) == "") {
+		return nil, siteconnectioncontract.ErrInvalid
 	}
 
-	encryptedSecret, err := crypto.Encrypt(s.encryptKey, input.ApiSecret)
-	if err != nil {
-		return nil, err
+	encryptedSecret := ""
+	var err error
+	if strings.TrimSpace(input.ApiSecret) != "" {
+		encryptedSecret, err = crypto.Encrypt(s.encryptKey, input.ApiSecret)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	retryMax := input.RetryMax
@@ -166,6 +171,9 @@ func (s *Service) Update(id uint, input UpdateInput) (*siteconnectiondomain.Conn
 	}
 	if strings.TrimSpace(input.Protocol) != "" {
 		conn.Protocol = strings.TrimSpace(input.Protocol)
+		if strings.EqualFold(conn.Protocol, constants.ConnectionProtocolGPTAPI) {
+			conn.Protocol = constants.ConnectionProtocolGPTAPI
+		}
 	}
 	if input.CallbackURL != "" {
 		conn.CallbackURL = strings.TrimSpace(input.CallbackURL)
@@ -194,6 +202,11 @@ func (s *Service) Update(id uint, input UpdateInput) (*siteconnectiondomain.Conn
 	}
 	if input.AutoSyncPrice != nil {
 		conn.AutoSyncPrice = *input.AutoSyncPrice
+	}
+	protocol := strings.TrimSpace(conn.Protocol)
+	credentialsTouched := strings.TrimSpace(input.Protocol) != "" || strings.TrimSpace(input.ApiKey) != "" || strings.TrimSpace(input.ApiSecret) != ""
+	if credentialsTouched && (strings.TrimSpace(conn.ApiKey) == "" || (!strings.EqualFold(protocol, constants.ConnectionProtocolGPTAPI) && strings.TrimSpace(conn.ApiSecret) == "")) {
+		return nil, siteconnectioncontract.ErrInvalid
 	}
 
 	if err := s.connRepo.Update(conn); err != nil {
@@ -272,6 +285,8 @@ func (s *Service) Ping(id uint) (*PingResult, error) {
 	}
 
 	adapter, err := upstream.NewAdapter(&siteconnectiondomain.Connection{
+		ID:        conn.ID,
+		Name:      conn.Name,
 		BaseURL:   conn.BaseURL,
 		ApiKey:    conn.ApiKey,
 		ApiSecret: decrypted,
@@ -320,6 +335,8 @@ func (s *Service) GetAdapter(conn *siteconnectiondomain.Connection) (upstream.Ad
 	}
 
 	return upstream.NewAdapter(&siteconnectiondomain.Connection{
+		ID:        conn.ID,
+		Name:      conn.Name,
 		BaseURL:   conn.BaseURL,
 		ApiKey:    conn.ApiKey,
 		ApiSecret: decrypted,
@@ -328,6 +345,9 @@ func (s *Service) GetAdapter(conn *siteconnectiondomain.Connection) (upstream.Ad
 }
 
 func (s *Service) decryptSecret(conn *siteconnectiondomain.Connection) (string, error) {
+	if strings.EqualFold(strings.TrimSpace(conn.Protocol), constants.ConnectionProtocolGPTAPI) && strings.TrimSpace(conn.ApiSecret) == "" {
+		return "", nil
+	}
 	return crypto.Decrypt(s.encryptKey, conn.ApiSecret)
 }
 

@@ -84,7 +84,7 @@ func (s *Service) importUpstreamProduct(connectionID uint, upstreamProductID uin
 	}
 
 	// 获取适配器
-	adapter, err := s.connections.GetAdapter(conn)
+	adapter, err := s.catalogAdapter(conn)
 	if err != nil {
 		return nil, err
 	}
@@ -658,6 +658,13 @@ func (s *Service) recordUpstreamMedia(ctx context.Context, localPath string) {
 	s.media.RecordLocalFile(ctx, localPath, "upstream")
 }
 
+func (s *Service) catalogAdapter(conn *siteconnectiondomain.Connection) (upstream.Adapter, error) {
+	if siteconnectioncontract.UsesLocalCatalog(conn) {
+		return nil, mappingcontract.ErrUpstreamProductNotFound
+	}
+	return s.connections.GetAdapter(conn)
+}
+
 // ListUpstreamProducts 通过连接代理拉取上游商品列表（分页）
 func (s *Service) ListUpstreamProducts(connectionID uint, page, pageSize int) (*upstream.ProductListResult, error) {
 	conn, err := s.connections.GetByID(connectionID)
@@ -668,7 +675,7 @@ func (s *Service) ListUpstreamProducts(connectionID uint, page, pageSize int) (*
 		return nil, siteconnectioncontract.ErrNotFound
 	}
 
-	adapter, err := s.connections.GetAdapter(conn)
+	adapter, err := s.catalogAdapter(conn)
 	if err != nil {
 		return nil, err
 	}
@@ -693,7 +700,7 @@ func (s *Service) ListUpstreamCategories(connectionID uint) ([]upstream.Upstream
 		return nil, false, siteconnectioncontract.ErrNotFound
 	}
 
-	adapter, err := s.connections.GetAdapter(conn)
+	adapter, err := s.catalogAdapter(conn)
 	if err != nil {
 		return nil, false, err
 	}
@@ -721,7 +728,7 @@ func (s *Service) ListUpstreamCategoryCounts(ctx context.Context, connectionID u
 		return nil, 0, siteconnectioncontract.ErrNotFound
 	}
 
-	adapter, err := s.connections.GetAdapter(conn)
+	adapter, err := s.catalogAdapter(conn)
 	if err != nil {
 		return nil, 0, err
 	}

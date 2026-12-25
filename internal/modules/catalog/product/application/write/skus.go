@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
+	"github.com/dujiao-next/internal/shared/gptregion"
 
 	"github.com/dujiao-next/internal/constants"
 	productcontract "github.com/dujiao-next/internal/modules/catalog/product/contract"
@@ -36,6 +37,10 @@ func (s *WriteService) syncSingleProductSKU(
 	if err != nil {
 		return err
 	}
+	// 事务内校验完整规格集，商品详情只预加载启用项，不能据此删除停用的上游规格。
+	if fulfillmentType == constants.FulfillmentTypeUpstream && len(skus) > 1 {
+		return productcontract.ErrProductSKUInvalid
+	}
 	if len(skus) == 0 {
 		return skuRepo.Create(&productdomain.ProductSKU{
 			ProductID:         productID,
@@ -67,7 +72,9 @@ func (s *WriteService) syncSingleProductSKU(
 
 	target := skus[targetIndex]
 	target.PriceAmount = money.FromDecimal(priceAmount)
-	target.CostPriceAmount = money.FromDecimal(costPriceAmount)
+	if fulfillmentType != constants.FulfillmentTypeUpstream {
+		target.CostPriceAmount = money.FromDecimal(costPriceAmount)
+	}
 	// nil 表示本次未修改库存：保留 SKU 上被下单预占后的实时值
 	if manualStockTotal != nil {
 		target.ManualStockTotal = *manualStockTotal
@@ -164,10 +171,11 @@ func validateProductAffiliateRate(rate *money.Amount) error {
 	return nil
 }
 
-func (s *WriteService) normalizeProductSKUInputs(inputs []ProductSKUInput, fulfillmentType string, existingSKUMap map[uint]productdomain.ProductSKU) ([]normalizedProductSKU, decimal.Decimal, int, error) {
+func (s *WriteService) normalizeProductSKUInputs(inputs []ProductSKUInput, fulfillmentType string, localStockManaged bool, existingSKUMap map[uint]productdomain.ProductSKU) ([]normalizedProductSKU, decimal.Decimal, int, error) {
 	if len(inputs) == 0 {
 		return nil, decimal.Zero, 0, productcontract.ErrProductSKUInvalid
 	}
+	useLocalStock := fulfillmentType == constants.FulfillmentTypeManual || localStockManaged
 	seenCode := make(map[string]struct{}, len(inputs))
 	normalized := make([]normalizedProductSKU, 0, len(inputs))
 	hasActive := false
@@ -203,7 +211,7 @@ func (s *WriteService) normalizeProductSKUInputs(inputs []ProductSKUInput, fulfi
 				return nil, decimal.Zero, 0, productcontract.ErrProductSKUInvalid
 			}
 		}
-		keepManualStock := input.ManualStockTotal == nil && fulfillmentType == constants.FulfillmentTypeManual
+		keepManualStock := input.ManualStockTotal == nil && useLocalStock
 		manualTotal := 0
 		if input.ManualStockTotal != nil {
 			manualTotal = *input.ManualStockTotal
@@ -213,7 +221,7 @@ func (s *WriteService) normalizeProductSKUInputs(inputs []ProductSKUInput, fulfi
 		if manualTotal < constants.ManualStockUnlimited {
 			return nil, decimal.Zero, 0, productcontract.ErrManualStockInvalid
 		}
-		if fulfillmentType != constants.FulfillmentTypeManual {
+		if !useLocalStock {
 			manualTotal = 0
 		}
 
@@ -248,7 +256,7 @@ func (s *WriteService) normalizeProductSKUInputs(inputs []ProductSKUInput, fulfi
 				minActivePrice = priceAmount
 			}
 			hasActive = true
-			if fulfillmentType == constants.FulfillmentTypeManual {
+			if useLocalStock {
 				if manualTotal == constants.ManualStockUnlimited {
 					hasUnlimitedStock = true
 				} else {
@@ -261,12 +269,36 @@ func (s *WriteService) normalizeProductSKUInputs(inputs []ProductSKUInput, fulfi
 	if !hasActive {
 		return nil, decimal.Zero, 0, productcontract.ErrProductSKUInvalid
 	}
-	if fulfillmentType != constants.FulfillmentTypeManual {
+	if !useLocalStock {
 		manualStockTotal = 0
 	} else if hasUnlimitedStock {
 		manualStockTotal = constants.ManualStockUnlimited
 	}
 	return normalized, minActivePrice, manualStockTotal, nil
+}
+
+// 默认规格与前台首项一致，按排序值降序、ID 升序选取。
+func normalizeGPTSKUs(rows []normalizedProductSKU) (decimal.Decimal, error) {
+	var first *normalizedProductSKU
+	seen := make(map[[2]string]bool)
+	for i := range rows {
+		row := &rows[i]
+		plan, region, currency, ok := gptregion.Plan(row.SpecValuesJSON)
+		key := [2]string{plan, region}
+		if !ok || seen[key] || !row.CostPriceAmount.IsPositive() {
+			return decimal.Zero, productcontract.ErrProductSKUInvalid
+		}
+		seen[key] = true
+		row.SpecValuesJSON["plan_id"], row.SpecValuesJSON["region_code"], row.SpecValuesJSON["currency"] = plan, region, currency
+		if row.IsActive && (first == nil || row.SortOrder > first.SortOrder ||
+			(row.SortOrder == first.SortOrder && row.ID != 0 && (first.ID == 0 || row.ID < first.ID))) {
+			first = row
+		}
+	}
+	if first == nil {
+		return decimal.Zero, productcontract.ErrProductSKUInvalid
+	}
+	return first.CostPriceAmount.Decimal, nil
 }
 
 // minActiveCostPrice 从已标准化的 SKU 列表中取最低活跃 SKU 的成本价
@@ -378,12 +410,22 @@ func (s *WriteService) applyProductSKUsWithStockGuard(
 		if err := skuRepo.Create(&item); err != nil {
 			return err
 		}
+		// GORM 的 default:true 会在创建时覆盖显式关闭的规格。
+		if !row.IsActive && item.IsActive {
+			item.IsActive = false
+			if err := skuRepo.Update(&item); err != nil {
+				return err
+			}
+		}
 		kept[item.ID] = struct{}{}
 	}
 
 	for _, existing := range existingRows {
 		if _, ok := kept[existing.ID]; ok {
 			continue
+		}
+		if fulfillmentType == constants.FulfillmentTypeUpstream && existing.ManualStockLocked > 0 {
+			return productcontract.ErrManualStockInvalid
 		}
 		if err := skuRepo.Delete(existing.ID); err != nil {
 			return err

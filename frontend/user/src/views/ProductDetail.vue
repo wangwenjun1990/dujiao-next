@@ -126,6 +126,7 @@
                   @click="selectedSkuId = normalizeSkuId(sku.id)"
                 >
                   <span class="font-semibold leading-tight">{{ skuDisplayText(sku) }}</span>
+                  <span v-if="product?.is_gpt_api" class="text-sm tabular-nums">{{ formatPrice(sku.price_amount, siteCurrency) }}</span>
                   <span class="mt-1 rounded-full border px-2 py-0.5 text-[11px]" :class="skuStockBadgeClass(sku)">
                     {{ skuStockText(sku) }}
                   </span>
@@ -134,7 +135,7 @@
               <p v-if="requiresSKUSelection" class="mt-2 text-xs text-amber-500">{{ t('productDetail.skuRequired') }}</p>
             </div>
 
-            <div class="mt-6 flex items-center justify-between gap-4">
+            <div v-if="!product?.is_gpt_api" class="mt-6 flex items-center justify-between gap-4">
               <h2 class="text-[13px] font-semibold text-muted-foreground">{{ t('productDetail.quantity') }}</h2>
               <div class="flex items-center rounded-full bg-secondary p-1">
                 <button

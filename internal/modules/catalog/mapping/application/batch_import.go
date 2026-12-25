@@ -98,7 +98,7 @@ func (s *Service) BatchImportUpstreamProducts(
 	//   1. 开自动创建分类（要给每个商品找到/建本地分类）；
 	//   2. 连接配了分类加价（要按分类算价，含父分类继承）。
 	// 否则每个商品都会各自 ListCategories 一次，200 个商品就是 200 次请求。
-	adapter, err := s.connections.GetAdapter(conn)
+	adapter, err := s.catalogAdapter(conn)
 	if err != nil {
 		return nil, err
 	}
@@ -181,7 +181,7 @@ func (s *Service) BatchImportByCategory(
 		return nil, siteconnectioncontract.ErrNotFound
 	}
 
-	adapter, err := s.connections.GetAdapter(conn)
+	adapter, err := s.catalogAdapter(conn)
 	if err != nil {
 		return nil, err
 	}

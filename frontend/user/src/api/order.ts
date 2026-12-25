@@ -50,6 +50,7 @@ export const userOrderAPI = {
     stats: (params?: any) => userApi.get('/orders/stats', { params }),
     detail: (orderNo: string, options?: any) => userApi.get(`/orders/${encodeURIComponent(orderNo)}`, options),
     cancel: (orderNo: string) => userApi.post(`/orders/${encodeURIComponent(orderNo)}/cancel`),
+    submitGPTSession: (orderNo: string, data: { session_json: unknown; proxy?: string }) => userApi.post(`/orders/${encodeURIComponent(orderNo)}/gpt-session`, data),
     downloadFulfillment: (orderNo: string) => userApi.get(`/orders/${encodeURIComponent(orderNo)}/fulfillment/download`, { blob: true }),
 }
 
@@ -68,6 +69,10 @@ export const guestOrderAPI = {
     downloadFulfillment: (orderNo: string, params: GuestAuthInput) => {
         const request = withGuestAuth(params, { blob: true })
         return userApi.get(`/guest/orders/${encodeURIComponent(orderNo)}/fulfillment/download`, { ...request.options, params: request.payload })
+    },
+    submitGPTSession: (orderNo: string, data: { session_json: unknown; proxy?: string }, auth: GuestAuthInput) => {
+        const request = withGuestAuth(auth)
+        return userApi.post(`/guest/orders/${encodeURIComponent(orderNo)}/gpt-session`, data, request.options)
     },
     createPayment: (data: GuestAuthInput) => {
         const request = withGuestAuth(data)

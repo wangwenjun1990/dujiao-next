@@ -42,6 +42,18 @@ func RegisterUserReadRoutes(user gin.IRoutes, handler *UserHandler) {
 	user.GET("/orders/:order_no/fulfillment/download", handler.DownloadFulfillment)
 }
 
+func RegisterGPTSessionRoutes(user, guest gin.IRoutes, handler *GPTSessionHandler) {
+	if handler == nil {
+		panic("gpt session handler: required dependency is nil")
+	}
+	if user != nil {
+		user.POST("/orders/:order_no/gpt-session", handler.submitUser)
+	}
+	if guest != nil {
+		guest.POST("/orders/:order_no/gpt-session", handler.submitGuest)
+	}
+}
+
 // RegisterUserPaymentChannelsRoute 注册前台用户订单可用支付渠道查询路由。
 func RegisterUserPaymentChannelsRoute(user gin.IRoutes, handler *UserHandler) {
 	if user == nil || handler == nil {

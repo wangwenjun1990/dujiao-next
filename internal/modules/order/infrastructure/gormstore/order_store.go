@@ -16,6 +16,7 @@ import (
 	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
 	orderriskdomain "github.com/dujiao-next/internal/modules/orderrisk/domain"
 	"github.com/dujiao-next/internal/persistence/gormutil"
+	"github.com/dujiao-next/internal/shared/jsonmap"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -793,6 +794,36 @@ func (r *Store) UpdateFields(id uint, updates map[string]interface{}) error {
 		return nil
 	}
 	return r.db.Model(&orderdomain.Order{}).Where("orders.deleted_at IS NULL AND id = ?", id).Updates(updates).Error
+}
+
+func (r *Store) ClaimGPTSessionSubmission(orderID uint, submission jsonmap.JSON) (bool, error) {
+	if orderID == 0 {
+		return false, errors.New("invalid order id")
+	}
+	claimed := false
+	err := r.db.Transaction(func(tx *gorm.DB) error {
+		var item orderdomain.OrderItem
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("order_id = ? AND deleted_at IS NULL", orderID).
+			Order("id ASC").First(&item).Error; err != nil {
+			return err
+		}
+		if item.HasGPTSessionSubmission() {
+			return nil
+		}
+
+		result := tx.Model(&orderdomain.OrderItem{}).Where("id = ? AND deleted_at IS NULL", item.ID).
+			Update("ManualFormSubmissionJSON", submission)
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected != 1 {
+			return gorm.ErrRecordNotFound
+		}
+		claimed = true
+		return nil
+	})
+	return claimed && err == nil, err
 }
 
 // UpdateChildrenStatus 把所有非目标状态的子订单批量更新为 targetStatus,返回受影响行数。

@@ -129,6 +129,7 @@ export function useGuestOrderDetail() {
     viewState,
     handleAuthSubmit,
     clearAuth,
+    debouncedLoadOrder,
     fulfillmentDownloading,
     handleDownloadFulfillment,
     ...helpers,

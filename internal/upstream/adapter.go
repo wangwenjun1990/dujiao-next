@@ -115,12 +115,16 @@ type UpstreamSKU struct {
 
 // CreateUpstreamOrderReq 创建上游采购单请求
 type CreateUpstreamOrderReq struct {
-	SKUID             uint         `json:"sku_id"`
-	Quantity          int          `json:"quantity"`
-	ManualFormData    jsonmap.JSON `json:"manual_form_data,omitempty"`
-	DownstreamOrderNo string       `json:"downstream_order_no"`
-	TraceID           string       `json:"trace_id"`
-	CallbackURL       string       `json:"callback_url"`
+	SKUID                             uint         `json:"sku_id"`
+	Quantity                          int          `json:"quantity"`
+	GPTPlanID, GPTRegion, GPTCurrency string       `json:"-"`
+	ManualFormData                    jsonmap.JSON `json:"manual_form_data,omitempty"`
+	MerchantCardID                    uint         `json:"-"`
+	MerchantCardLast4                 string       `json:"-"`
+
+	DownstreamOrderNo string `json:"downstream_order_no"`
+	TraceID           string `json:"trace_id"`
+	CallbackURL       string `json:"callback_url"`
 }
 
 // CreateUpstreamOrderResp 创建上游采购单响应
@@ -130,6 +134,7 @@ type CreateUpstreamOrderResp struct {
 	OrderNo      string `json:"order_no,omitempty"`
 	Status       string `json:"status,omitempty"`
 	Amount       string `json:"amount,omitempty"`
+	AmountMinor  string `json:"amount_minor,omitempty"`
 	Currency     string `json:"currency,omitempty"`
 	ErrorCode    string `json:"error_code,omitempty"`
 	ErrorMessage string `json:"error_message,omitempty"`
@@ -150,6 +155,8 @@ type UpstreamOrderDetail struct {
 	OrderNo        string               `json:"order_no"`
 	Status         string               `json:"status"`
 	Amount         string               `json:"amount"`
+	FailureReason  string               `json:"-"`
+	AmountMinor    string               `json:"amount_minor,omitempty"`
 	RefundedAmount string               `json:"refunded_amount,omitempty"`
 	Currency       string               `json:"currency"`
 	Fulfillment    *UpstreamFulfillment `json:"fulfillment,omitempty"`
@@ -189,6 +196,8 @@ func NewAdapter(conn *siteconnectiondomain.Connection, uploadsDir string) (Adapt
 	switch conn.Protocol {
 	case constants.ConnectionProtocolDujiaoNext:
 		return NewDujiaoNextAdapter(conn, uploadsDir), nil
+	case constants.ConnectionProtocolGPTAPI:
+		return NewGPTAPIAdapter(conn), nil
 	default:
 		return nil, fmt.Errorf("unsupported protocol: %s", conn.Protocol)
 	}

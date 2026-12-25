@@ -65,6 +65,11 @@ export const resolveSkuAvailableStock = (product: any, sku: any): number | null 
     if (status === STOCK_STATUS_OUT_OF_STOCK) return 0
     return null
   }
+  if (product?.is_gpt_api === true) {
+    const total = normalizeManualStockTotal(sku?.manual_stock_total)
+    if (total === -1) return null
+    return total
+  }
   if (product?.fulfillment_type === 'upstream') {
     const upstreamStock = Number(sku?.upstream_stock ?? 0)
     if (upstreamStock === -1) return null

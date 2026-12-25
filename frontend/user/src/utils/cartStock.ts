@@ -34,8 +34,9 @@ const normalizeOptionalLimitNumber = (value: unknown) => {
 }
 
 // cartItemPurchaseLimit 返回购物车项的单次最大购买上限（无限制时返回 null）。
-export const cartItemPurchaseLimit = (item: Pick<CartItem, 'maxPurchaseQuantity'>) =>
-  normalizeOptionalLimitNumber(item.maxPurchaseQuantity) ?? null
+export const cartItemPurchaseLimit = (item: Pick<CartItem, 'maxPurchaseQuantity' | 'isGPTAPI'>) => {
+  return item.isGPTAPI === true ? 1 : normalizeOptionalLimitNumber(item.maxPurchaseQuantity) ?? null
+}
 
 // cartItemPurchaseMin 返回购物车项的单次最小购买下限（默认 1）。
 export const cartItemPurchaseMin = (item: Pick<CartItem, 'minPurchaseQuantity'>) => {
@@ -72,6 +73,7 @@ const shouldEnforceSkuStock = (product: any, sku: any) => {
   if (!product || !sku) return false
   if (sku?.stock_quantity_hidden === true || product?.stock_quantity_hidden === true) return false
   const type = String(product?.fulfillment_type || '').trim()
+  if (product?.is_gpt_api === true) return true
   if (type === 'auto') return true
   if (type === 'upstream') return true
   if (type !== 'manual') return false
@@ -118,38 +120,46 @@ export const refreshCartStockSnapshots = async (cartStore: CartStoreLike) => {
     const matchedSku = resolveMatchedSku(item, activeSkus)
     if (!matchedSku) continue
 
-    const manualStockTotal = normalizeManualStockTotal(matchedSku?.manual_stock_total)
-    const manualStockLocked = normalizeStockNumber(matchedSku?.manual_stock_locked)
-    const manualStockSold = normalizeStockNumber(matchedSku?.manual_stock_sold)
-    const autoStockAvailable = normalizeAutoStock(matchedSku?.auto_stock_available)
-    const upstreamStock = normalizeManualStockTotal(matchedSku?.upstream_stock)
-    const skuStockEnforced = shouldEnforceSkuStock(product, matchedSku)
-    const stockRangeMin = normalizeStockNumber(matchedSku?.stock_range_min)
-    const stockRangeMax = normalizeStockNumber(matchedSku?.stock_range_max)
+    cartStore.patchItem(item.productId, item.skuId, skuCartSnapshot(item, product, matchedSku))
+  }
+  return productMap
+}
 
-    cartStore.patchItem(item.productId, item.skuId, {
-      ...resolveCartPricingSnapshot(product, matchedSku),
-      skuCode: String(matchedSku?.sku_code || item.skuCode || ''),
-      skuSpecValues: (matchedSku?.spec_values && typeof matchedSku.spec_values === 'object')
-        ? matchedSku.spec_values
-        : item.skuSpecValues,
-      skuManualStockTotal: manualStockTotal,
-      skuManualStockLocked: manualStockLocked,
-      skuManualStockSold: manualStockSold,
-      skuAutoStockAvailable: autoStockAvailable,
-      skuUpstreamStock: upstreamStock,
-      skuStockStatus: String(matchedSku?.stock_status || ''),
-      skuStockDisplayMode: String(matchedSku?.stock_display_mode || product?.stock_display_mode || ''),
-      skuStockDisplay: String(matchedSku?.stock_display || ''),
-      skuStockRangeMin: stockRangeMin > 0 ? stockRangeMin : undefined,
-      skuStockRangeMax: stockRangeMax > 0 ? stockRangeMax : undefined,
-      skuStockQuantityHidden: Boolean(matchedSku?.stock_quantity_hidden || product?.stock_quantity_hidden),
-      skuStockEnforced,
-      skuStockSnapshotAt: new Date().toISOString(),
-      minPurchaseQuantity: normalizeOptionalLimitNumber(product?.min_purchase_quantity),
-      maxPurchaseQuantity: normalizeOptionalLimitNumber(product?.max_purchase_quantity),
-      fulfillmentType: String(product?.fulfillment_type || item.fulfillmentType || ''),
-      manualFormSchema: product?.manual_form_schema || {},
-    })
+export const skuCartSnapshot = (item: CartItem, product: any, matchedSku: any): Partial<CartItem> => {
+  const manualStockTotal = normalizeManualStockTotal(matchedSku?.manual_stock_total)
+  const manualStockLocked = normalizeStockNumber(matchedSku?.manual_stock_locked)
+  const manualStockSold = normalizeStockNumber(matchedSku?.manual_stock_sold)
+  const autoStockAvailable = normalizeAutoStock(matchedSku?.auto_stock_available)
+  const upstreamStock = normalizeManualStockTotal(matchedSku?.upstream_stock)
+  const skuStockEnforced = shouldEnforceSkuStock(product, matchedSku)
+  const stockRangeMin = normalizeStockNumber(matchedSku?.stock_range_min)
+  const stockRangeMax = normalizeStockNumber(matchedSku?.stock_range_max)
+
+  return {
+    ...resolveCartPricingSnapshot(product, matchedSku),
+    skuCode: String(matchedSku?.sku_code || item.skuCode || ''),
+    skuSpecValues: (matchedSku?.spec_values && typeof matchedSku.spec_values === 'object')
+      ? matchedSku.spec_values
+      : item.skuSpecValues,
+    skuManualStockTotal: manualStockTotal,
+    skuManualStockLocked: manualStockLocked,
+    skuManualStockSold: manualStockSold,
+    skuAutoStockAvailable: autoStockAvailable,
+    skuUpstreamStock: upstreamStock,
+    skuStockStatus: String(matchedSku?.stock_status || ''),
+    skuStockDisplayMode: String(matchedSku?.stock_display_mode || product?.stock_display_mode || ''),
+    skuStockDisplay: String(matchedSku?.stock_display || ''),
+    skuStockRangeMin: stockRangeMin > 0 ? stockRangeMin : undefined,
+    skuStockRangeMax: stockRangeMax > 0 ? stockRangeMax : undefined,
+    skuStockQuantityHidden: Boolean(matchedSku?.stock_quantity_hidden || product?.stock_quantity_hidden),
+    skuStockEnforced,
+    skuStockSnapshotAt: new Date().toISOString(),
+    minPurchaseQuantity: normalizeOptionalLimitNumber(product?.min_purchase_quantity),
+    maxPurchaseQuantity: normalizeOptionalLimitNumber(product?.max_purchase_quantity),
+    fulfillmentType: product?.is_gpt_api === true
+      ? 'manual'
+      : String(product?.fulfillment_type || item.fulfillmentType || ''),
+    isGPTAPI: product?.is_gpt_api === true,
+    manualFormSchema: product?.manual_form_schema || {},
   }
 }

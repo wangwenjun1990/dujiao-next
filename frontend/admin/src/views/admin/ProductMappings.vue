@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { usesLocalCatalog } from '@/utils/catalog'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useDebounceFn } from '@vueuse/core'
@@ -210,7 +211,7 @@ const toLocalCurrency = (upstreamPrice: number, connectionId: number): number =>
 const fetchConnections = async () => {
   try {
     const res = await adminAPI.getSiteConnections({ page_size: 100 })
-    connections.value = res.data.data || []
+    connections.value = (res.data.data || []).filter((item: AdminSiteConnection) => !usesLocalCatalog(item.protocol))
   } catch { connections.value = [] }
 }
 

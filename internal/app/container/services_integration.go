@@ -6,6 +6,8 @@ import (
 	"github.com/dujiao-next/internal/logger"
 	apicredentialapp "github.com/dujiao-next/internal/modules/apicredential/application"
 	auditlogapp "github.com/dujiao-next/internal/modules/auditlog/application"
+	auditlogdomain "github.com/dujiao-next/internal/modules/auditlog/domain"
+	auditloggormstore "github.com/dujiao-next/internal/modules/auditlog/infrastructure/gormstore"
 	channelclientapp "github.com/dujiao-next/internal/modules/channelclient/application"
 	contentapp "github.com/dujiao-next/internal/modules/content/application"
 	localfilestore "github.com/dujiao-next/internal/modules/content/infrastructure/filestore/local"
@@ -17,6 +19,7 @@ import (
 	downstreamcallbackcredentialreader "github.com/dujiao-next/internal/modules/downstreamcallback/infrastructure/credentialreader"
 	downstreamcallbackorderreader "github.com/dujiao-next/internal/modules/downstreamcallback/infrastructure/orderreader"
 	downstreamcallbackqueue "github.com/dujiao-next/internal/modules/downstreamcallback/infrastructure/queueadapter"
+	gptcardapp "github.com/dujiao-next/internal/modules/gptcard/application"
 	adminapitokenapp "github.com/dujiao-next/internal/modules/identity/adminapitoken/application"
 	notificationapp "github.com/dujiao-next/internal/modules/notification/application"
 	notificationasyncqueue "github.com/dujiao-next/internal/modules/notification/infrastructure/asyncqueue"
@@ -39,10 +42,21 @@ import (
 	notifyapp "github.com/dujiao-next/internal/modules/telegram/notify/application"
 	notifybotapi "github.com/dujiao-next/internal/modules/telegram/notify/infrastructure/botapi"
 	"github.com/dujiao-next/internal/platform/database/gormdb"
+	"github.com/dujiao-next/internal/upstream"
 )
 
 // initIntegrationServices 装配通知、站点对接、支付、采购、渠道与 Telegram 集成。
 func (c *Container) initIntegrationServices() {
+	upstreamRequestStore := auditloggormstore.NewUpstreamRequestStore(gormdb.DB)
+	if err := upstreamRequestStore.CleanupExpired(); err != nil {
+		logger.Warnw("upstream_request_log_cleanup_failed", "error", err)
+	}
+	upstream.SetRequestObserver(func(entry upstream.RequestLog) {
+		if err := upstreamRequestStore.Record(auditlogdomain.UpstreamRequestLog{RequestID: entry.RequestID, ConnectionID: entry.ConnectionID, ConnectionName: entry.ConnectionName, Protocol: entry.Protocol, MerchantCardID: entry.MerchantCardID, MerchantCardLast4: entry.MerchantCardLast4, Method: entry.Method, URL: entry.URL, RequestHeaders: entry.RequestHeaders, RequestBody: entry.RequestBody, StatusCode: entry.StatusCode, ResponseHeaders: entry.ResponseHeaders, ResponseBody: entry.ResponseBody, DurationMS: entry.DurationMS, Attempt: entry.Attempt, Error: entry.Error, CreatedAt: entry.CreatedAt}); err != nil {
+			logger.Warnw("upstream_request_log_record_failed", "request_id", entry.RequestID, "error", err)
+		}
+	})
+	c.GPTCardService = gptcardapp.NewService(c.GPTCardRepo, c.Config.App.SecretKey)
 	c.AdminAPITokenService = adminapitokenapp.NewService(c.AdminAPITokenStore, c.AdminStore)
 	c.UserLoginLogService = auditlogapp.NewUserLoginService(c.UserLoginLogRepo)
 	c.AuthzAuditService = auditlogapp.NewAuthzService(c.AuthzAuditLogRepo)
@@ -81,6 +95,12 @@ func (c *Container) initIntegrationServices() {
 		panic(err)
 	}
 	c.ProductMappingService = productMappingService
+	if c.CartService != nil {
+		c.CartService.SetGPTProductDetector(c.ProductMappingService.IsGPTAPIProductByProduct)
+	}
+	if c.ProductWriteService != nil {
+		c.ProductWriteService.SetGPTProductDetector(c.ProductMappingService.IsGPTAPIProductByProduct)
+	}
 	c.ProductMappingService.SetCategoryCreator(c.CategoryService)
 	c.ProductMappingService.SetSettings(c.SettingService)
 	c.SiteConnectionService.SetMarkupReapplier(c.ProductMappingService)
@@ -126,6 +146,8 @@ func (c *Container) initIntegrationServices() {
 		DownstreamCallback: c.DownstreamCallbackService,
 		BotNotifier:        c.FulfillmentService,
 		Notifications:      procurementnotification.New(c.NotificationService),
+		GPTCards:           c.GPTCardService,
+		SecretKey:          c.Config.App.SecretKey,
 	})
 	c.ReconciliationService = reconciliationapp.NewService(reconciliationapp.Options{
 		Jobs: c.ReconciliationJobRepo, Items: c.ReconciliationItemRepo,

@@ -6,6 +6,7 @@ import (
 
 	mappingcontract "github.com/dujiao-next/internal/modules/catalog/mapping/contract"
 	mappingdomain "github.com/dujiao-next/internal/modules/catalog/mapping/domain"
+	siteconnectioncontract "github.com/dujiao-next/internal/modules/siteconnection/contract"
 	"github.com/dujiao-next/internal/persistence/gormutil"
 
 	"gorm.io/gorm"
@@ -48,7 +49,7 @@ func (r *MappingStore) GetByID(id uint) (*mappingdomain.Mapping, error) {
 
 func (r *MappingStore) GetByLocalProductID(productID uint) (*mappingdomain.Mapping, error) {
 	var m mappingdomain.Mapping
-	if err := r.db.Where("deleted_at IS NULL AND local_product_id = ?", productID).First(&m).Error; err != nil {
+	if err := r.db.Where("deleted_at IS NULL AND local_product_id = ?", productID).Preload("Connection", "deleted_at IS NULL").First(&m).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, nil
 		}
@@ -106,7 +107,9 @@ func (r *MappingStore) List(filter mappingcontract.ListFilter) ([]mappingdomain.
 	var mappings []mappingdomain.Mapping
 	var total int64
 
-	q := r.db.Model(&mappingdomain.Mapping{}).Where("product_mappings.deleted_at IS NULL")
+	// 交付绑定由商品管理维护，在分页前排除。
+	q := r.db.Model(&mappingdomain.Mapping{}).Where("product_mappings.deleted_at IS NULL").
+		Where("NOT EXISTS (SELECT 1 FROM site_connections sc WHERE sc.id = product_mappings.connection_id AND LOWER(TRIM(sc.protocol)) IN ?)", siteconnectioncontract.LocalCatalogProtocols())
 	if filter.ConnectionID > 0 {
 		q = q.Where("connection_id = ?", filter.ConnectionID)
 	}
@@ -168,7 +171,7 @@ func (r *MappingStore) ListByLocalProductIDs(productIDs []uint) ([]mappingdomain
 		return nil, nil
 	}
 	var mappings []mappingdomain.Mapping
-	if err := r.db.Where("deleted_at IS NULL AND local_product_id IN ?", productIDs).Find(&mappings).Error; err != nil {
+	if err := r.db.Preload("Connection", "deleted_at IS NULL").Where("deleted_at IS NULL AND local_product_id IN ?", productIDs).Find(&mappings).Error; err != nil {
 		return nil, err
 	}
 	return mappings, nil

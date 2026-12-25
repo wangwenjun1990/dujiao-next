@@ -2,6 +2,10 @@ package catalogproductbootstrap
 
 import (
 	"errors"
+	"github.com/dujiao-next/internal/constants"
+	mappingdomain "github.com/dujiao-next/internal/modules/catalog/mapping/domain"
+	mappingstore "github.com/dujiao-next/internal/modules/catalog/mapping/infrastructure/gormstore"
+	connectionstore "github.com/dujiao-next/internal/modules/siteconnection/infrastructure/gormstore"
 
 	paymentcontract "github.com/dujiao-next/internal/modules/payment/contract"
 
@@ -116,6 +120,20 @@ func (unit *productWriteUnitOfWork) WithinTransaction(fn func(repositories produ
 			cardSecrets = unit.cardSecrets.BindTx(tx)
 		}
 		return fn(productwrite.TransactionRepositories{
+			BindGPTConnection: func(productID, connectionID uint) error {
+				conn, err := connectionstore.New(tx).GetByID(connectionID)
+				if err != nil {
+					return err
+				}
+				if conn == nil || conn.Protocol != constants.ConnectionProtocolGPTAPI || conn.Status != constants.ConnectionStatusActive {
+					return productcontract.ErrFulfillmentInvalid
+				}
+				return mappingstore.NewMappingStore(tx).Create(&mappingdomain.Mapping{
+					ConnectionID: connectionID, LocalProductID: productID, IsActive: true,
+					UpstreamFulfillmentType: constants.FulfillmentTypeManual,
+					UpstreamStatus:          mappingdomain.UpstreamStatusActive,
+				})
+			},
 			Products:    unit.products.BindTx(tx),
 			SKUs:        skus,
 			CardSecrets: cardSecrets,

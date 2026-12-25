@@ -2,6 +2,7 @@ package gormstore_test
 
 import (
 	"testing"
+	"time"
 
 	"github.com/dujiao-next/internal/constants"
 	"github.com/dujiao-next/internal/modules/auditlog/contract"
@@ -62,5 +63,32 @@ func TestAdminLoginLogRepository_CreateAndList(t *testing.T) {
 	}
 	if total != 1 || len(failed) != 1 {
 		t.Fatalf("expected 1 failed record, got %d/%d", total, len(failed))
+	}
+}
+
+func TestUpstreamRequestStoreFiltersAndExpiresAfterSevenDays(t *testing.T) {
+	db := setupAdminLoginLogTestDB(t)
+	if err := db.AutoMigrate(&domain.UpstreamRequestLog{}); err != nil {
+		t.Fatalf("migrate upstream logs: %v", err)
+	}
+	store := auditloggormstore.NewUpstreamRequestStore(db)
+	old := domain.UpstreamRequestLog{RequestID: "old-request", CreatedAt: time.Now().Add(-8 * 24 * time.Hour)}
+	current := domain.UpstreamRequestLog{RequestID: "current-request", ConnectionID: 7, StatusCode: 502, CreatedAt: time.Now()}
+	if err := db.Create(&old).Error; err != nil {
+		t.Fatalf("create old: %v", err)
+	}
+	if err := store.Record(current); err != nil {
+		t.Fatalf("record: %v", err)
+	}
+	items, total, err := store.List(contract.UpstreamRequestFilter{ConnectionID: 7, Status: 502, Page: 1, PageSize: 10})
+	if err != nil || total != 1 || len(items) != 1 || items[0].RequestID != "current-request" {
+		t.Fatalf("unexpected list total=%d items=%+v err=%v", total, items, err)
+	}
+	var oldCount int64
+	if err := db.Model(&domain.UpstreamRequestLog{}).Where("request_id = ?", "old-request").Count(&oldCount).Error; err != nil {
+		t.Fatalf("count old: %v", err)
+	}
+	if oldCount != 0 {
+		t.Fatalf("expired record remains, count=%d", oldCount)
 	}
 }
