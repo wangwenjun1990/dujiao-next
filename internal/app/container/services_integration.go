@@ -99,12 +99,14 @@ func (c *Container) initIntegrationServices() {
 	if c.CartService != nil {
 		c.CartService.SetProductPolicyResolver(c.ProductMappingService.ProductPolicy)
 	}
+	readCostRate := func() (decimal.Decimal, error) {
+		rate, err := c.GPTCardService.GetExchangeRate()
+		return rate.CNYPerUSDT, err
+	}
+	c.OrderService.SetCostRateReader(readCostRate)
 	if c.ProductWriteService != nil {
 		c.ProductWriteService.SetProductPolicyResolver(c.ProductMappingService.ProductPolicy)
-		c.ProductWriteService.SetCostRateReader(func() (decimal.Decimal, error) {
-			rate, err := c.GPTCardService.GetExchangeRate()
-			return rate.CNYPerUSDT, err
-		})
+		c.ProductWriteService.SetCostRateReader(readCostRate)
 	}
 	c.ProductMappingService.SetCategoryCreator(c.CategoryService)
 	c.ProductMappingService.SetSettings(c.SettingService)

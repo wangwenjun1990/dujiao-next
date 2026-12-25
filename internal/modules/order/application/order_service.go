@@ -51,6 +51,7 @@ type OrderService struct {
 	resellerAccounting      resellerAccountingTransactions
 	riskControlSvc          orderriskcontract.Controller
 	productMappingService   upstreamStockEnsurer
+	costRate                func() (decimal.Decimal, error)
 	expireMinutes           int
 }
 
@@ -107,6 +108,10 @@ type OrderServiceOptions struct {
 	RiskControlService      orderriskcontract.Controller
 	ProductMappingService   upstreamStockEnsurer
 	ExpireMinutes           int
+}
+
+func (s *OrderService) SetCostRateReader(read func() (decimal.Decimal, error)) {
+	s.costRate = read
 }
 
 // SetProductMappingService 注入商品映射服务（用于下单前上游库存兜底校验）。

@@ -248,7 +248,7 @@ func (s *OrderService) buildOrderResult(input orderCreateParams) (*orderBuildRes
 			}
 			var valid bool
 			planID, regionCode, currencyCode, valid = gptregion.Plan(sku.SpecValuesJSON)
-			if !valid || !sku.CostPriceAmount.IsPositive() {
+			if !valid {
 				return nil, ErrProductPriceInvalid
 			}
 		}
@@ -336,6 +336,9 @@ func (s *OrderService) buildOrderResult(input orderCreateParams) (*orderBuildRes
 			UpdatedAt:                    now,
 		}
 		if policy.IsGPT {
+			if err := s.snapshotUSDTCost(&orderItem, sku.CostUSDT); err != nil {
+				return nil, err
+			}
 			orderItem.SKUSnapshotJSON["plan_id"] = planID
 			orderItem.SKUSnapshotJSON["region_code"] = regionCode
 			orderItem.SKUSnapshotJSON["currency"] = currencyCode
@@ -617,4 +620,27 @@ func FillOrdersItemsFromChildren(orders []orderdomain.Order) {
 	for i := range orders {
 		FillOrderItemsFromChildren(&orders[i])
 	}
+}
+
+// snapshotUSDTCost 在创建订单的事务前固定成本，利润统计直接使用人民币单价。
+func (s *OrderService) snapshotUSDTCost(item *orderdomain.OrderItem, cost *money.Amount) error {
+	if cost == nil || !cost.IsPositive() || s.costRate == nil {
+		return ErrProductPriceInvalid
+	}
+	rate, err := s.costRate()
+	if err != nil {
+		return err
+	}
+	if !rate.IsPositive() {
+		return ErrProductPriceInvalid
+	}
+	cny := cost.Mul(rate).Round(2)
+	if !cny.IsPositive() {
+		return ErrProductPriceInvalid
+	}
+	original := *cost
+	item.CostUSDT = &original
+	item.CostCNYPerUSDT = &rate
+	item.CostPrice = money.FromDecimal(cny)
+	return nil
 }
