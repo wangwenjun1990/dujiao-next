@@ -83,8 +83,8 @@ type upstreamStockEnsurer interface {
 	EnsureUpstreamStockForOrder(localSKUID uint, quantity int) error
 }
 
-type gptAPIProductDetector interface {
-	IsGPTAPIProduct(productID, skuID uint) (bool, error)
+type skuPolicyResolver interface {
+	SKUPolicy(productID, skuID uint) (productdomain.UpstreamPolicy, error)
 }
 
 // OrderServiceOptions 订单服务构造参数

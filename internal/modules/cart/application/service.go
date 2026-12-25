@@ -15,12 +15,12 @@ import (
 
 // Service 购物车服务。
 type Service struct {
-	cartRepo           contract.Repository
-	productRepo        contract.ProductReader
-	productSKURepo     contract.SKUReader
-	promotionRepo      promotioncontract.Repository
-	currencyReader     contract.CurrencyReader
-	gptProductDetector func(productID uint) (bool, error)
+	cartRepo             contract.Repository
+	productRepo          contract.ProductReader
+	productSKURepo       contract.SKUReader
+	promotionRepo        promotioncontract.Repository
+	currencyReader       contract.CurrencyReader
+	resolveProductPolicy func(productID uint) (productdomain.UpstreamPolicy, error)
 }
 
 // NewService 创建购物车服务。
@@ -34,19 +34,17 @@ func NewService(cartRepo contract.Repository, productRepo contract.ProductReader
 	}
 }
 
-// SetGPTProductDetector supplies the mapping based GPT product check without
-// coupling the cart module to the catalog mapping module.
-func (s *Service) SetGPTProductDetector(detector func(productID uint) (bool, error)) {
+func (s *Service) SetProductPolicyResolver(resolve func(productID uint) (productdomain.UpstreamPolicy, error)) {
 	if s != nil {
-		s.gptProductDetector = detector
+		s.resolveProductPolicy = resolve
 	}
 }
 
-func (s *Service) isGPTProduct(product *productdomain.Product) (bool, error) {
-	if s.gptProductDetector == nil || strings.TrimSpace(product.FulfillmentType) != constants.FulfillmentTypeUpstream {
-		return false, nil
+func (s *Service) upstreamPolicy(product *productdomain.Product) (productdomain.UpstreamPolicy, error) {
+	if s.resolveProductPolicy == nil || strings.TrimSpace(product.FulfillmentType) != constants.FulfillmentTypeUpstream {
+		return productdomain.UpstreamPolicy{}, nil
 	}
-	return s.gptProductDetector(product.ID)
+	return s.resolveProductPolicy(product.ID)
 }
 
 // ListByUser 获取用户购物车
@@ -89,11 +87,11 @@ func (s *Service) ListByUser(userID uint) ([]ItemDetail, error) {
 			_ = s.cartRepo.DeleteByUserProductSKU(userID, item.ProductID, item.SKUID)
 			continue
 		}
-		isGPTProduct, err := s.isGPTProduct(product)
+		policy, err := s.upstreamPolicy(product)
 		if err != nil {
 			return nil, err
 		}
-		if (strings.TrimSpace(product.FulfillmentType) == constants.FulfillmentTypeManual || isGPTProduct) &&
+		if productdomain.UsesLocalSKUStock(product.FulfillmentType, policy.LocalCatalog) &&
 			productdomain.ShouldEnforceManualSKUStock(product, sku) &&
 			productdomain.ManualSKUAvailable(sku) <= 0 {
 			_ = s.cartRepo.DeleteByUserProductSKU(userID, item.ProductID, item.SKUID)
@@ -112,10 +110,7 @@ func (s *Service) ListByUser(userID uint) ([]ItemDetail, error) {
 		}
 
 		fulfillmentType := strings.TrimSpace(product.FulfillmentType)
-		if fulfillmentType == "" {
-			fulfillmentType = constants.FulfillmentTypeManual
-		}
-		if isGPTProduct {
+		if fulfillmentType == "" || policy.LocalCatalog {
 			fulfillmentType = constants.FulfillmentTypeManual
 		}
 
@@ -158,20 +153,21 @@ func (s *Service) UpsertItem(input UpsertItemInput) error {
 	if fulfillmentType == "" {
 		fulfillmentType = constants.FulfillmentTypeManual
 	}
-	isGPT, err := s.isGPTProduct(product)
+	policy, err := s.upstreamPolicy(product)
 	if err != nil {
 		return err
 	}
-	if isGPT {
-		if input.Quantity != 1 {
-			return contract.ErrInvalidItem
-		}
+	if policy.IsGPT && input.Quantity != 1 {
+		return contract.ErrInvalidItem
+	}
+	useLocalStock := productdomain.UsesLocalSKUStock(fulfillmentType, policy.LocalCatalog)
+	if policy.LocalCatalog {
 		fulfillmentType = constants.FulfillmentTypeManual
 	}
 	if fulfillmentType != constants.FulfillmentTypeManual && fulfillmentType != constants.FulfillmentTypeAuto {
 		return contract.ErrFulfillmentInvalid
 	}
-	if fulfillmentType == constants.FulfillmentTypeManual &&
+	if useLocalStock &&
 		productdomain.ShouldEnforceManualSKUStock(product, sku) &&
 		productdomain.ManualSKUAvailable(sku) < input.Quantity {
 		return contract.ErrManualStockInsufficient

@@ -107,13 +107,13 @@ func (s *WriteService) Update(id string, input CreateProductInput) (*productdoma
 		fulfillmentType = constants.FulfillmentTypeUpstream
 	}
 	product.FulfillmentType = fulfillmentType
-	localStockManaged := false
-	if fulfillmentType == constants.FulfillmentTypeUpstream && s.gptProductDetector != nil {
-		localStockManaged, err = s.gptProductDetector(product.ID)
+	var policy productdomain.UpstreamPolicy
+	if fulfillmentType == constants.FulfillmentTypeUpstream && s.resolveProductPolicy != nil {
+		policy, err = s.resolveProductPolicy(product.ID)
 		if err != nil {
 			return nil, err
 		}
-		if localStockManaged {
+		if policy.IsGPT {
 			// GPT 每次采购只对应一个套餐，起购量不能超过单次限购量。
 			if product.MinPurchaseQuantity > 1 {
 				return nil, productcontract.ErrProductPurchaseLimitInvalid
@@ -137,10 +137,10 @@ func (s *WriteService) Update(id string, input CreateProductInput) (*productdoma
 		return nil, productcontract.ErrManualStockInvalid
 	}
 
-	if localStockManaged && len(input.SKUs) == 0 {
+	if policy.LocalCatalog && len(input.SKUs) == 0 {
 		return nil, productcontract.ErrProductSKUInvalid
 	}
-	lockedCost := product.IsMapped && !localStockManaged
+	lockedCost := product.IsMapped && !policy.LocalCatalog
 	var normalizedSKUs []normalizedProductSKU
 	if len(input.SKUs) > 0 {
 		if s.skus == nil {
@@ -170,14 +170,14 @@ func (s *WriteService) Update(id string, input CreateProductInput) (*productdoma
 			}
 		}
 		var normalizeErr error
-		normalizedSKUs, priceAmount, manualStockTotal, normalizeErr = s.normalizeProductSKUInputs(input.SKUs, fulfillmentType, localStockManaged, existingSKUMap)
+		normalizedSKUs, priceAmount, manualStockTotal, normalizeErr = s.normalizeProductSKUInputs(input.SKUs, fulfillmentType, policy.LocalCatalog, existingSKUMap)
 		if normalizeErr != nil {
 			return nil, normalizeErr
 		}
 	}
 
 	product.PriceAmount = money.FromDecimal(priceAmount)
-	if localStockManaged {
+	if policy.IsGPT {
 		cost, err := normalizeGPTSKUs(normalizedSKUs)
 		if err != nil {
 			return nil, err

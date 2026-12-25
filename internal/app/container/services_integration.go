@@ -96,10 +96,10 @@ func (c *Container) initIntegrationServices() {
 	}
 	c.ProductMappingService = productMappingService
 	if c.CartService != nil {
-		c.CartService.SetGPTProductDetector(c.ProductMappingService.IsGPTAPIProductByProduct)
+		c.CartService.SetProductPolicyResolver(c.ProductMappingService.ProductPolicy)
 	}
 	if c.ProductWriteService != nil {
-		c.ProductWriteService.SetGPTProductDetector(c.ProductMappingService.IsGPTAPIProductByProduct)
+		c.ProductWriteService.SetProductPolicyResolver(c.ProductMappingService.ProductPolicy)
 	}
 	c.ProductMappingService.SetCategoryCreator(c.CategoryService)
 	c.ProductMappingService.SetSettings(c.SettingService)

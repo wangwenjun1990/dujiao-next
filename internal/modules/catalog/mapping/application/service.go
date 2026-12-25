@@ -7,8 +7,8 @@ import (
 	"github.com/dujiao-next/internal/constants"
 	mappingcontract "github.com/dujiao-next/internal/modules/catalog/mapping/contract"
 	mappingdomain "github.com/dujiao-next/internal/modules/catalog/mapping/domain"
+	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
 	siteconnectioncontract "github.com/dujiao-next/internal/modules/siteconnection/contract"
-	siteconnectiondomain "github.com/dujiao-next/internal/modules/siteconnection/domain"
 )
 
 // 文件组织约定:
@@ -44,10 +44,6 @@ type Service struct {
 	settings        mappingcontract.SettingsProvider
 }
 
-func isGPTAPIConnection(conn *siteconnectiondomain.Connection) bool {
-	return conn != nil && strings.EqualFold(strings.TrimSpace(conn.Protocol), constants.ConnectionProtocolGPTAPI)
-}
-
 // 对接商品缺失映射或连接时无法确定库存来源，不能继续写入或下单。
 func (s *Service) upstreamProductMapping(productID uint) (*mappingdomain.Mapping, error) {
 	if s == nil || s.mappings == nil || productID == 0 {
@@ -63,29 +59,31 @@ func (s *Service) upstreamProductMapping(productID uint) (*mappingdomain.Mapping
 	return mapping, nil
 }
 
-// GPT 套餐由本地 SKU 管理，校验归属，不依赖数字上游 SKU 映射。
-func (s *Service) IsGPTAPIProduct(productID, skuID uint) (bool, error) {
-	isGPT, err := s.IsGPTAPIProductByProduct(productID)
-	if err != nil || !isGPT {
-		return false, err
+func (s *Service) ProductPolicy(productID uint) (productdomain.UpstreamPolicy, error) {
+	mapping, err := s.upstreamProductMapping(productID)
+	if err != nil {
+		return productdomain.UpstreamPolicy{}, err
+	}
+	return productdomain.UpstreamPolicy{
+		LocalCatalog: siteconnectioncontract.UsesLocalCatalog(mapping.Connection),
+		IsGPT:        strings.EqualFold(strings.TrimSpace(mapping.Connection.Protocol), constants.ConnectionProtocolGPTAPI),
+	}, nil
+}
+
+// 本地维护的规格只校验归属与启用状态，不依赖上游 SKU 映射。
+func (s *Service) SKUPolicy(productID, skuID uint) (productdomain.UpstreamPolicy, error) {
+	policy, err := s.ProductPolicy(productID)
+	if err != nil || !policy.LocalCatalog {
+		return policy, err
 	}
 	sku, err := s.skus.GetByID(skuID)
 	if err != nil {
-		return false, err
+		return productdomain.UpstreamPolicy{}, err
 	}
 	if sku == nil || sku.ProductID != productID || !sku.IsActive {
-		return false, mappingcontract.ErrMappingNotFound
+		return productdomain.UpstreamPolicy{}, mappingcontract.ErrMappingNotFound
 	}
-	return true, nil
-}
-
-// IsGPTAPIProductByProduct 根据商品的上游连接确定库存来源。
-func (s *Service) IsGPTAPIProductByProduct(localProductID uint) (bool, error) {
-	mapping, err := s.upstreamProductMapping(localProductID)
-	if err != nil {
-		return false, err
-	}
-	return isGPTAPIConnection(mapping.Connection), nil
+	return policy, nil
 }
 
 func NewService(options Options) (*Service, error) {

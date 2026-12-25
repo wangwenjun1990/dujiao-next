@@ -6,6 +6,18 @@ import (
 	"github.com/dujiao-next/internal/constants"
 )
 
+// UpstreamPolicy 从商品映射解析，库存来源与协议专属规则分开判断。
+type UpstreamPolicy struct {
+	LocalCatalog bool
+	IsGPT        bool
+}
+
+// UsesLocalSKUStock 对上游商品使用映射策略，历史订单使用下单时的快照。
+func UsesLocalSKUStock(fulfillmentType string, localCatalog bool) bool {
+	kind := strings.TrimSpace(fulfillmentType)
+	return kind == constants.FulfillmentTypeManual || (kind == constants.FulfillmentTypeUpstream && localCatalog)
+}
+
 func hasMultipleActiveSKUs(product *Product) bool {
 	if product == nil || len(product.SKUs) == 0 {
 		return false

@@ -175,7 +175,7 @@ func (s *WriteService) normalizeProductSKUInputs(inputs []ProductSKUInput, fulfi
 	if len(inputs) == 0 {
 		return nil, decimal.Zero, 0, productcontract.ErrProductSKUInvalid
 	}
-	useLocalStock := fulfillmentType == constants.FulfillmentTypeManual || localStockManaged
+	useLocalStock := productdomain.UsesLocalSKUStock(fulfillmentType, localStockManaged)
 	seenCode := make(map[string]struct{}, len(inputs))
 	normalized := make([]normalizedProductSKU, 0, len(inputs))
 	hasActive := false

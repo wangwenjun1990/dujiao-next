@@ -2,11 +2,11 @@ package application
 
 import (
 	"strconv"
-	"strings"
 
 	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
 
 	productcontract "github.com/dujiao-next/internal/modules/catalog/product/contract"
+	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
 
 	"github.com/dujiao-next/internal/constants"
 )
@@ -19,9 +19,7 @@ type manualStockSummary struct {
 
 // 库存来源随订单保存，支付、取消和重开时不依赖当前的商品映射。
 func usesLocalSKUStock(item orderdomain.OrderItem) bool {
-	kind := strings.TrimSpace(item.FulfillmentType)
-	return kind == constants.FulfillmentTypeManual ||
-		(kind == constants.FulfillmentTypeUpstream && item.SKUSnapshotJSON["local_stock"] == true)
+	return productdomain.UsesLocalSKUStock(item.FulfillmentType, item.SKUSnapshotJSON["local_stock"] == true)
 }
 
 func summarizeManualStockItems(items []orderdomain.OrderItem) manualStockSummary {

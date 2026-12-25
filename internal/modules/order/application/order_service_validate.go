@@ -230,19 +230,19 @@ func (s *OrderService) buildOrderResult(input orderCreateParams) (*orderBuildRes
 		if fulfillmentType != constants.FulfillmentTypeManual && fulfillmentType != constants.FulfillmentTypeAuto && fulfillmentType != constants.FulfillmentTypeUpstream {
 			return nil, ErrFulfillmentInvalid
 		}
-		isGPTAPIProduct := false
-		if detector, ok := s.productMappingService.(gptAPIProductDetector); ok && fulfillmentType == constants.FulfillmentTypeUpstream {
-			isGPTAPIProduct, err = detector.IsGPTAPIProduct(product.ID, sku.ID)
+		var policy productdomain.UpstreamPolicy
+		if resolver, ok := s.productMappingService.(skuPolicyResolver); ok && fulfillmentType == constants.FulfillmentTypeUpstream {
+			policy, err = resolver.SKUPolicy(product.ID, sku.ID)
 			if err != nil {
 				return nil, err
 			}
 		}
-		if isGPTAPIProduct && item.Quantity != 1 {
+		if policy.IsGPT && item.Quantity != 1 {
 			logger.Warnw("gpt_api_quantity_rejected", "product_id", product.ID, "sku_id", sku.ID, "quantity", item.Quantity)
 			return nil, ErrInvalidOrderItem
 		}
 		var planID, regionCode, currencyCode string
-		if isGPTAPIProduct {
+		if policy.IsGPT {
 			if len(mergedItems) != 1 {
 				return nil, ErrInvalidOrderItem
 			}
@@ -252,13 +252,14 @@ func (s *OrderService) buildOrderResult(input orderCreateParams) (*orderBuildRes
 				return nil, ErrProductPriceInvalid
 			}
 		}
-		if (fulfillmentType == constants.FulfillmentTypeManual || isGPTAPIProduct) &&
+		useLocalStock := productdomain.UsesLocalSKUStock(fulfillmentType, policy.LocalCatalog)
+		if useLocalStock &&
 			productdomain.ShouldEnforceManualSKUStock(product, sku) &&
 			productdomain.ManualSKUAvailable(sku) < item.Quantity {
-			logger.Warnw("order_stock_limit_rejected", "product_id", product.ID, "sku_id", sku.ID, "quantity", item.Quantity, "available", productdomain.ManualSKUAvailable(sku), "fulfillment_type", fulfillmentType, "gpt_api", isGPTAPIProduct)
+			logger.Warnw("order_stock_limit_rejected", "product_id", product.ID, "sku_id", sku.ID, "quantity", item.Quantity, "available", productdomain.ManualSKUAvailable(sku), "fulfillment_type", fulfillmentType, "gpt_api", policy.IsGPT)
 			return nil, ErrManualStockInsufficient
 		}
-		if fulfillmentType == constants.FulfillmentTypeUpstream && !isGPTAPIProduct && s.productMappingService != nil {
+		if fulfillmentType == constants.FulfillmentTypeUpstream && !useLocalStock && s.productMappingService != nil {
 			if err := s.productMappingService.EnsureUpstreamStockForOrder(sku.ID, item.Quantity); err != nil {
 				logger.Warnw("order_upstream_stock_limit_rejected", "product_id", product.ID, "sku_id", sku.ID, "quantity", item.Quantity, "error", err)
 				return nil, err
@@ -275,12 +276,12 @@ func (s *OrderService) buildOrderResult(input orderCreateParams) (*orderBuildRes
 
 		manualSchemaSnapshot := jsonmap.JSON{}
 		manualSubmission := jsonmap.JSON{}
-		if isGPTAPIProduct {
+		if policy.IsGPT {
 			manualSchemaSnapshot["post_payment"] = true
 			manualSchemaSnapshot["gpt_api"] = true
 			manualSchemaSnapshot["fields"] = []interface{}{}
 		}
-		if !input.SkipManualFormCheck && !isGPTAPIProduct && (fulfillmentType == constants.FulfillmentTypeManual ||
+		if !input.SkipManualFormCheck && !policy.IsGPT && (fulfillmentType == constants.FulfillmentTypeManual ||
 			(fulfillmentType == constants.FulfillmentTypeUpstream && len(product.ManualFormSchemaJSON) > 0)) {
 			submission := resolveManualFormSubmission(manualFormData, product.ID, sku.ID)
 			normalizedSchema, normalizedSubmission, err := manualform.ValidateAndNormalize(product.ManualFormSchemaJSON, submission)
@@ -334,10 +335,12 @@ func (s *OrderService) buildOrderResult(input orderCreateParams) (*orderBuildRes
 			CreatedAt:                    now,
 			UpdatedAt:                    now,
 		}
-		if isGPTAPIProduct {
+		if policy.IsGPT {
 			orderItem.SKUSnapshotJSON["plan_id"] = planID
 			orderItem.SKUSnapshotJSON["region_code"] = regionCode
 			orderItem.SKUSnapshotJSON["currency"] = currencyCode
+		}
+		if policy.LocalCatalog {
 			orderItem.SKUSnapshotJSON["local_stock"] = true
 		}
 		orderItems = append(orderItems, orderItem)

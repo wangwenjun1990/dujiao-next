@@ -67,12 +67,12 @@ type Options struct {
 
 // WriteService 编排商品创建、更新和 SKU 同步。
 type WriteService struct {
-	products           ProductRepository
-	skus               SKURepository
-	categories         CategoryRepository
-	paymentChannels    PaymentChannelStoresitory
-	transactions       UnitOfWork
-	gptProductDetector func(productID uint) (bool, error)
+	products             ProductRepository
+	skus                 SKURepository
+	categories           CategoryRepository
+	paymentChannels      PaymentChannelStoresitory
+	transactions         UnitOfWork
+	resolveProductPolicy func(productID uint) (productdomain.UpstreamPolicy, error)
 }
 
 // NewWriteService 创建商品写入应用服务。
@@ -86,11 +86,9 @@ func NewWriteService(options Options) *WriteService {
 	}
 }
 
-// SetGPTProductDetector supplies the authoritative mapping based GPT product
-// check without coupling the product module to the mapping module.
-func (s *WriteService) SetGPTProductDetector(detector func(productID uint) (bool, error)) {
+func (s *WriteService) SetProductPolicyResolver(resolve func(productID uint) (productdomain.UpstreamPolicy, error)) {
 	if s != nil {
-		s.gptProductDetector = detector
+		s.resolveProductPolicy = resolve
 	}
 }
 
