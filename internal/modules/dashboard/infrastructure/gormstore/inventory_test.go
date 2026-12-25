@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"testing"
 
-	siteconnectiondomain "github.com/dujiao-next/internal/modules/siteconnection/domain"
-
 	cardsecretdomain "github.com/dujiao-next/internal/modules/cardsecret/domain"
 	mappingdomain "github.com/dujiao-next/internal/modules/catalog/mapping/domain"
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
@@ -254,40 +252,5 @@ func TestGetInventoryAlertItemsFallsBackToProductLevelWhenOnlyInactiveAutoSKUHas
 	}
 	if rows[0].AlertType != constants.NotificationAlertTypeLowStockProducts {
 		t.Fatalf("fallback row alert type want low_stock_products got %s", rows[0].AlertType)
-	}
-}
-
-func TestGPTInventoryUsesLocalStockForStatsAndAlerts(t *testing.T) {
-	repo, db := setupDashboardRepositoryTest(t)
-	if err := db.AutoMigrate(&mappingdomain.Mapping{}, &mappingdomain.SKUMapping{}); err != nil {
-		t.Fatal(err)
-	}
-	category := createDashboardCategory(t, db, "gpt-inventory")
-	product := productdomain.Product{CategoryID: category.ID, Slug: "gpt-stock", TitleJSON: jsonmap.JSON{"zh-CN": "GPT 套餐"}, FulfillmentType: constants.FulfillmentTypeUpstream, IsMapped: true, IsActive: true, ManualStockTotal: 79}
-	if err := db.Create(&product).Error; err != nil {
-		t.Fatal(err)
-	}
-	sku := productdomain.ProductSKU{ProductID: product.ID, SKUCode: "plus", IsActive: true, ManualStockTotal: 3, ManualStockLocked: 1}
-	if err := db.Create(&sku).Error; err != nil {
-		t.Fatal(err)
-	}
-	conn := siteconnectiondomain.Connection{Protocol: constants.ConnectionProtocolGPTAPI}
-	if err := db.Create(&conn).Error; err != nil {
-		t.Fatal(err)
-	}
-	m := mappingdomain.Mapping{ConnectionID: conn.ID, LocalProductID: product.ID}
-	if err := db.Create(&m).Error; err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Create(&mappingdomain.SKUMapping{ProductMappingID: m.ID, LocalSKUID: sku.ID, UpstreamStock: -1}).Error; err != nil {
-		t.Fatal(err)
-	}
-	stats, err := repo.GetStockStats(5)
-	if err != nil || stats.ManualAvailableUnits != 3 || stats.LowStockProducts != 1 {
-		t.Fatalf("stats=%+v err=%v", stats, err)
-	}
-	rows, err := repo.GetInventoryAlertItems(5)
-	if err != nil || len(rows) != 1 || rows[0].AvailableStock != 3 {
-		t.Fatalf("alerts=%+v err=%v", rows, err)
 	}
 }

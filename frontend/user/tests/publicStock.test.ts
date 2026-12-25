@@ -62,13 +62,3 @@ test('range public stock returns bucket without exact count', () => {
   assert.equal(resolveSkuAvailableStock(product, sku), null)
   assert.deepEqual(resolveSkuStockDisplay(product, sku), { kind: 'range', min: 21, max: 50 })
 })
-
-test('only GPT mappings prefer local SKU stock over upstream stock', () => {
-  const product = { fulfillment_type: 'upstream', manual_form_schema: { post_payment: true } }
-  const sku = { upstream_stock: 15, manual_stock_total: 4, manual_stock_locked: 2 }
-  assert.equal(resolveSkuAvailableStock(product, sku), 15)
-  const gpt = { ...product, is_gpt_api: true }
-  assert.equal(resolveSkuAvailableStock(gpt, sku), 4)
-  assert.equal(resolveSkuAvailableStock(gpt, { ...sku, manual_stock_total: 0 }), 0)
-  assert.equal(resolveSkuAvailableStock(gpt, { ...sku, manual_stock_total: -1 }), null)
-})

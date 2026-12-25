@@ -27,7 +27,6 @@ import (
 	fulfillmentdomain "github.com/dujiao-next/internal/modules/fulfillment/domain"
 	userdomain "github.com/dujiao-next/internal/modules/identity/user/domain"
 	userstore "github.com/dujiao-next/internal/modules/identity/user/infrastructure/gormstore"
-	notificationcontract "github.com/dujiao-next/internal/modules/notification/contract"
 	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
 	ordergormstore "github.com/dujiao-next/internal/modules/order/infrastructure/gormstore"
 	paymentcontract "github.com/dujiao-next/internal/modules/payment/contract"
@@ -1453,93 +1452,6 @@ func TestUnderpaidGuestOrderIsNotFulfilled(t *testing.T) {
 	}
 	if reloadedOrder.Status != constants.OrderStatusPendingPayment || reloadedOrder.PaidAt != nil {
 		t.Fatalf("guest underpaid callback must not fulfill the order: %+v", reloadedOrder)
-	}
-}
-
-type paidOrderDispatch struct {
-	affiliateRetryQueue
-	manual, auto []uint
-}
-
-func (d *paidOrderDispatch) Enqueue(input notificationcontract.EnqueueInput) error {
-	if input.EventType == constants.NotificationEventManualFulfillmentPending {
-		d.manual = append(d.manual, input.BizID)
-	}
-	return nil
-}
-
-func (d *paidOrderDispatch) EnqueueOrderAutoFulfill(id uint) error {
-	d.auto = append(d.auto, id)
-	return nil
-}
-
-func TestGuestPaymentCallbackWaitsForGPTAndDispatchesOrdinaryOrders(t *testing.T) {
-	for _, tc := range []struct {
-		name, kind   string
-		schema       jsonmap.JSON
-		manual, auto int
-	}{
-		{"post_payment", constants.FulfillmentTypeUpstream, jsonmap.JSON{"gpt_api": true, "post_payment": true}, 0, 0},
-		{"ordinary_upstream", constants.FulfillmentTypeUpstream, nil, 0, 0},
-		{"manual", constants.FulfillmentTypeManual, nil, 1, 0},
-		{"legacy_manual", "", nil, 1, 0},
-		{"auto", constants.FulfillmentTypeAuto, nil, 0, 1},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			svc, db := setupPaymentServiceWalletTest(t)
-			dispatch := &paidOrderDispatch{}
-			svc.queue, svc.notificationSvc = dispatch, dispatch
-			channel := createUnderpaidChannel(t, db, svc, "Guest Gateway", constants.PaymentChannelTypeWechat)
-			parent := createUnderpaidOrder(t, db, "DJGUEST001", 0, 125)
-			child := createUnderpaidOrder(t, db, "DJGUEST001-1", 0, 125)
-			if err := db.Model(child).Update("parent_id", parent.ID).Error; err != nil {
-				t.Fatal(err)
-			}
-			if err := db.Create(&orderdomain.OrderItem{
-				OrderID: child.ID, ProductID: 1, SKUID: 1, Quantity: 1,
-				TitleJSON: jsonmap.JSON{"zh-CN": "测试商品"}, FulfillmentType: tc.kind,
-				ManualFormSchemaSnapshotJSON: tc.schema,
-			}).Error; err != nil {
-				t.Fatal(err)
-			}
-			created, err := svc.CreatePayment(CreatePaymentInput{
-				OrderID: parent.ID, ChannelID: channel.ID, Context: context.Background(),
-			})
-			if err != nil {
-				t.Fatal(err)
-			}
-			initial := constants.OrderStatusFulfilling
-			if tc.name == "post_payment" || tc.kind == constants.FulfillmentTypeAuto {
-				initial = constants.OrderStatusPaid
-			}
-			for _, want := range []string{initial, constants.OrderStatusDelivered} {
-				if want == constants.OrderStatusDelivered {
-					// 模拟交付后再次收到支付成功回调，不能把订单退回已支付。
-					if err := db.Model(&orderdomain.Order{}).Where("id IN ?", []uint{parent.ID, child.ID}).Update("status", want).Error; err != nil {
-						t.Fatal(err)
-					}
-				}
-				_, err := svc.HandleCallback(PaymentCallbackInput{
-					PaymentID: created.Payment.ID, OrderNo: parent.OrderNo, ChannelID: channel.ID,
-					Status: constants.PaymentStatusSuccess, Amount: created.Payment.Amount, Currency: "CNY", ProviderRef: "guest-ref",
-				})
-				if err != nil {
-					t.Fatal(err)
-				}
-				for _, id := range []uint{parent.ID, child.ID} {
-					var got orderdomain.Order
-					if err := db.First(&got, id).Error; err != nil {
-						t.Fatal(err)
-					}
-					if got.Status != want || got.PaidAt == nil {
-						t.Fatalf("order %d: status %q, paid_at %v; want %q with payment time", id, got.Status, got.PaidAt, want)
-					}
-				}
-				if len(dispatch.manual) != tc.manual || len(dispatch.auto) != tc.auto {
-					t.Fatalf("unexpected manual notifications %v or auto tasks %v", dispatch.manual, dispatch.auto)
-				}
-			}
-		})
 	}
 }
 

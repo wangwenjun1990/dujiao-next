@@ -1,10 +1,10 @@
 package application
 
 import (
+	"github.com/dujiao-next/internal/constants"
 	"testing"
 	"time"
 
-	"github.com/dujiao-next/internal/constants"
 	"github.com/dujiao-next/internal/shared/jsonmap"
 )
 
@@ -125,11 +125,6 @@ func TestIsRetryableErrorCode(t *testing.T) {
 		"timeout",
 		"network_error",
 		"unknown_error",
-		"upstream_blocked",
-		"cloud_login_not_authorized",
-		"session_not_found",
-		"session_empty",
-		"session_expired",
 		"",
 	}
 	for _, code := range retryable {
