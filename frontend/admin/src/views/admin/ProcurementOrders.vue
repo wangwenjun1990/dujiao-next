@@ -757,6 +757,7 @@ onMounted(() => {
               <div v-if="Number(detailOrder.gpt_charge_usdt) > 0" class="rounded-md border border-border bg-muted/20 p-4 text-center">
                 <div class="text-xs text-muted-foreground">{{ t(detailOrder.gpt_charge_estimated ? 'procurement.detail.estimatedCharge' : 'procurement.detail.cardCharge') }}</div>
                 <div class="mt-1 text-lg font-bold">{{ formatMoney(Number(detailOrder.gpt_charge_usdt), 'USDT') }}</div>
+                <p class="mt-2 text-xs text-muted-foreground">{{ t('procurement.detail.chargeNote') }}</p>
               </div>
               <div v-if="localCostAmount(detailOrder) !== null" class="rounded-md border border-border bg-muted/20 p-4 text-center">
                 <div class="text-xs text-muted-foreground">{{ t('procurement.columns.localCost') }}</div>
