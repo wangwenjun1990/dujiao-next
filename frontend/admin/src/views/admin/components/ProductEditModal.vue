@@ -100,6 +100,7 @@ type SKUFormItem = {
   spec_values: Record<string, string>
   price_amount: number
   cost_price_amount: number
+  cost_usdt: number | ''
   manual_stock_total: number
   // 打开编辑框时的库存；保存时未改动则不提交，后端保留期间被下单预占后的实时库存
   original_manual_stock_total: number | null
@@ -172,6 +173,7 @@ const createSKUFormItem = (raw?: Partial<AdminProductSKU>): SKUFormItem => ({
     }, {}),
   },
   price_amount: Number(raw?.price_amount || 0),
+  cost_usdt: raw?.cost_usdt == null ? '' : Number(raw.cost_usdt),
   cost_price_amount: Number(raw?.cost_price_amount || 0),
   manual_stock_total: toSafeStockTotal(raw?.manual_stock_total),
   original_manual_stock_total: raw?.id ? toSafeStockTotal(raw?.manual_stock_total) : null,
@@ -563,7 +565,7 @@ const normalizeSKUsForSubmit = () => {
     const specValues = normalizeSpecValues(item.spec_values)
     if (editingIsGPTAPI.value) {
       const currency = regionCurrencies[specValues.region_code || '']
-      if (!specValues.plan_id || !currency || !(Number(item.cost_price_amount) > 0)) {
+      if (!specValues.plan_id || !currency || !(Number(item.cost_usdt) > 0) || !/^\d+(?:\.\d{1,2})?$/.test(String(item.cost_usdt))) {
         throw new Error(t('admin.products.form.gptRequired'))
       }
       specValues.currency = currency
@@ -582,7 +584,8 @@ const normalizeSKUsForSubmit = () => {
       sku_code: skuCode,
       spec_values: specValues,
       price_amount: priceAmount,
-      cost_price_amount: Number(item.cost_price_amount) || 0,
+      cost_price_amount: editingIsGPTAPI.value ? 0 : Number(item.cost_price_amount) || 0,
+      cost_usdt: editingIsGPTAPI.value ? Number(item.cost_usdt) : undefined,
       manual_stock_total: stockUnchanged ? undefined : manualStockTotal,
       affiliate_rate_percent: skuAffiliateRate === '' ? null : skuAffiliateRate,
       is_active: isActive,
@@ -1136,9 +1139,10 @@ watch(
                   <Input v-model.number="sku.price_amount" type="number" step="0.01" min="0" :placeholder="t('admin.products.form.skuPricePlaceholder')" />
                 </div>
                 <div class="md:col-span-1">
-                  <label class="block text-xs font-medium text-muted-foreground mb-1.5">{{ t('admin.products.form.skuCostPrice') }}</label>
-                  <Input v-model.number="sku.cost_price_amount" type="number" step="0.01" min="0" :placeholder="t('admin.products.form.skuCostPricePlaceholder')" :disabled="editingIsMapped && !editingIsGPTAPI" />
-                  <p v-if="editingIsGPTAPI" class="mt-1 text-xs text-muted-foreground">{{ t('admin.products.form.gptCostUnavailable') }}</p>
+                  <label class="block text-xs font-medium text-muted-foreground mb-1.5">{{ t(editingIsGPTAPI ? 'admin.products.form.gptCostUSDT' : 'admin.products.form.skuCostPrice') }}</label>
+                  <Input v-if="editingIsGPTAPI" v-model.number="sku.cost_usdt" type="number" step="0.01" min="0.01" placeholder="0.00" />
+                  <Input v-else v-model.number="sku.cost_price_amount" type="number" step="0.01" min="0" :placeholder="t('admin.products.form.skuCostPricePlaceholder')" :disabled="editingIsMapped && !editingIsGPTAPI" />
+                  <p v-if="editingIsGPTAPI" class="mt-1 text-xs text-muted-foreground">{{ t('admin.products.form.gptCostHint') }}</p>
                   <p v-else-if="editingIsMapped" class="mt-1 text-xs text-muted-foreground">{{ t('admin.products.form.costPriceAutoFromUpstream') }}</p>
                 </div>
                 <div v-if="form.fulfillment_type === 'manual' || editingIsGPTAPI" class="md:col-span-1">
@@ -1208,9 +1212,9 @@ watch(
           </div>
 
           <div class="col-span-1">
-            <label class="block text-xs font-medium text-muted-foreground mb-1.5">{{ t('admin.products.form.costPriceAmount') }}</label>
+            <label class="block text-xs font-medium text-muted-foreground mb-1.5">{{ t(editingIsGPTAPI ? 'admin.products.form.gptCostUSDT' : 'admin.products.form.costPriceAmount') }}</label>
             <Input
-              :model-value="editingIsGPTAPI ? defaultGPTSKU?.cost_price_amount : form.cost_price_amount"
+              :model-value="editingIsGPTAPI ? defaultGPTSKU?.cost_usdt : form.cost_price_amount"
               @update:model-value="form.cost_price_amount = Number($event)"
               type="number"
               step="0.01"
@@ -1221,7 +1225,7 @@ watch(
             <p v-if="form.skus.length > 0" class="mt-1 text-xs text-muted-foreground">
               {{ t(editingIsGPTAPI ? 'admin.products.form.gptSort' : 'admin.products.form.costPriceAmountSkuTip') }}
             </p>
-            <p v-else-if="editingIsGPTAPI" class="mt-1 text-xs text-muted-foreground">{{ t('admin.products.form.gptCostUnavailable') }}</p>
+            <p v-else-if="editingIsGPTAPI" class="mt-1 text-xs text-muted-foreground">{{ t('admin.products.form.gptCostHint') }}</p>
             <p v-else-if="editingIsMapped" class="mt-1 text-xs text-muted-foreground">{{ t('admin.products.form.costPriceAutoFromUpstream') }}</p>
           </div>
 

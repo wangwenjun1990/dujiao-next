@@ -98,6 +98,9 @@ func (s *WriteService) Create(input CreateProductInput) (*productdomain.Product,
 		if s.skus == nil {
 			return nil, productcontract.ErrProductSKUInvalid
 		}
+		if err := s.applySKUCosts(input.SKUs, isGPT); err != nil {
+			return nil, err
+		}
 		var normalizeErr error
 		normalizedSKUs, priceAmount, manualStockTotal, normalizeErr = s.normalizeProductSKUInputs(input.SKUs, fulfillmentType, isGPT, nil)
 		if normalizeErr != nil {

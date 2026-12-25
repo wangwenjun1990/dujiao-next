@@ -72,6 +72,7 @@ type WriteService struct {
 	categories           CategoryRepository
 	paymentChannels      PaymentChannelStoresitory
 	transactions         UnitOfWork
+	costRate             func() (decimal.Decimal, error)
 	resolveProductPolicy func(productID uint) (productdomain.UpstreamPolicy, error)
 }
 
@@ -90,6 +91,10 @@ func (s *WriteService) SetProductPolicyResolver(resolve func(productID uint) (pr
 	if s != nil {
 		s.resolveProductPolicy = resolve
 	}
+}
+
+func (s *WriteService) SetCostRateReader(read func() (decimal.Decimal, error)) {
+	s.costRate = read
 }
 
 // CreateProductInput 创建或完整更新商品的输入。
@@ -128,6 +133,7 @@ type CreateProductInput struct {
 
 // ProductSKUInput 描述商品 SKU 的完整写入值。
 type ProductSKUInput struct {
+	CostUSDT        *decimal.Decimal
 	ID              uint
 	SKUCode         string
 	SpecValuesJSON  map[string]interface{}

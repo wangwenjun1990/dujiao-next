@@ -200,6 +200,7 @@ type ProductSKURequest struct {
 	SKUCode          string                 `json:"sku_code" binding:"required"`
 	SpecValuesJSON   map[string]interface{} `json:"spec_values"`
 	PriceAmount      float64                `json:"price_amount" binding:"required"`
+	CostUSDT         *decimal.Decimal       `json:"cost_usdt"`
 	CostPriceAmount  float64                `json:"cost_price_amount"`
 	ManualStockTotal *int                   `json:"manual_stock_total"`
 	// AffiliateRatePercent 为 SKU 级返利比例；未携带表示保留现有比例，显式 null 表示继承商品/全站比例。
@@ -306,6 +307,7 @@ func toProductSKUInputs(items []ProductSKURequest) ([]productwrite.ProductSKUInp
 			SpecValuesJSON:          item.SpecValuesJSON,
 			PriceAmount:             decimal.NewFromFloat(item.PriceAmount),
 			CostPriceAmount:         decimal.NewFromFloat(item.CostPriceAmount),
+			CostUSDT:                item.CostUSDT,
 			ManualStockTotal:        item.ManualStockTotal,
 			AffiliateRatePercent:    rate.amount,
 			AffiliateRatePercentSet: rate.set,

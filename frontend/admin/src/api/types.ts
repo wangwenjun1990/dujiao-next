@@ -27,6 +27,7 @@ export interface AdminCategory {
 
 // --- Product ---
 export interface AdminProductSKU {
+  cost_usdt?: string | number
   id: number
   product_id: number
   sku_code: string

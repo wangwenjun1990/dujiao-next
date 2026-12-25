@@ -43,6 +43,7 @@ import (
 	notifybotapi "github.com/dujiao-next/internal/modules/telegram/notify/infrastructure/botapi"
 	"github.com/dujiao-next/internal/platform/database/gormdb"
 	"github.com/dujiao-next/internal/upstream"
+	"github.com/shopspring/decimal"
 )
 
 // initIntegrationServices 装配通知、站点对接、支付、采购、渠道与 Telegram 集成。
@@ -100,6 +101,10 @@ func (c *Container) initIntegrationServices() {
 	}
 	if c.ProductWriteService != nil {
 		c.ProductWriteService.SetProductPolicyResolver(c.ProductMappingService.ProductPolicy)
+		c.ProductWriteService.SetCostRateReader(func() (decimal.Decimal, error) {
+			rate, err := c.GPTCardService.GetExchangeRate()
+			return rate.CNYPerUSDT, err
+		})
 	}
 	c.ProductMappingService.SetCategoryCreator(c.CategoryService)
 	c.ProductMappingService.SetSettings(c.SettingService)

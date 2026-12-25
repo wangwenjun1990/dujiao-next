@@ -150,6 +150,7 @@ type normalizedProductSKU struct {
 	SKUCode          string
 	SpecValuesJSON   jsonmap.JSON
 	PriceAmount      money.Amount
+	CostUSDT         *money.Amount
 	CostPriceAmount  money.Amount
 	ManualStockTotal int
 	KeepManualStock  bool // 未提交库存：落库时保留现有实时值
@@ -211,6 +212,11 @@ func (s *WriteService) normalizeProductSKUInputs(inputs []ProductSKUInput, fulfi
 				return nil, decimal.Zero, 0, productcontract.ErrProductSKUInvalid
 			}
 		}
+		var costUSDT *money.Amount
+		if input.CostUSDT != nil {
+			amount := money.FromDecimal(*input.CostUSDT)
+			costUSDT = &amount
+		}
 		keepManualStock := input.ManualStockTotal == nil && useLocalStock
 		manualTotal := 0
 		if input.ManualStockTotal != nil {
@@ -243,6 +249,7 @@ func (s *WriteService) normalizeProductSKUInputs(inputs []ProductSKUInput, fulfi
 			SpecValuesJSON:          specValues,
 			PriceAmount:             money.FromDecimal(priceAmount),
 			CostPriceAmount:         money.FromDecimal(costPriceAmount),
+			CostUSDT:                costUSDT,
 			ManualStockTotal:        manualTotal,
 			KeepManualStock:         keepManualStock,
 			AffiliateRatePercent:    input.AffiliateRatePercent,
@@ -353,6 +360,7 @@ func (s *WriteService) applyProductSKUsWithStockGuard(
 			existing.SpecValuesJSON = row.SpecValuesJSON
 			existing.PriceAmount = row.PriceAmount
 			existing.CostPriceAmount = row.CostPriceAmount
+			existing.CostUSDT = row.CostUSDT
 			// 未携带返利比例时保留 SKU 现有值，避免旧页面提交时清空配置。
 			if row.AffiliateRatePercentSet {
 				existing.AffiliateRatePercent = row.AffiliateRatePercent
@@ -375,6 +383,7 @@ func (s *WriteService) applyProductSKUsWithStockGuard(
 			existing.SpecValuesJSON = row.SpecValuesJSON
 			existing.PriceAmount = row.PriceAmount
 			existing.CostPriceAmount = row.CostPriceAmount
+			existing.CostUSDT = row.CostUSDT
 			if row.AffiliateRatePercentSet {
 				existing.AffiliateRatePercent = row.AffiliateRatePercent
 			}
@@ -400,6 +409,7 @@ func (s *WriteService) applyProductSKUsWithStockGuard(
 			SpecValuesJSON:       row.SpecValuesJSON,
 			PriceAmount:          row.PriceAmount,
 			CostPriceAmount:      row.CostPriceAmount,
+			CostUSDT:             row.CostUSDT,
 			ManualStockTotal:     row.ManualStockTotal,
 			ManualStockLocked:    0,
 			ManualStockSold:      0,
@@ -482,4 +492,40 @@ func derefStock(value *int) int {
 		return 0
 	}
 	return *value
+}
+
+// applySKUCosts 在写事务前按同一汇率折算整批规格。
+func (s *WriteService) applySKUCosts(inputs []ProductSKUInput, isGPT bool) error {
+	var rate decimal.Decimal
+	for i := range inputs {
+		input := &inputs[i]
+		if !isGPT {
+			if input.CostUSDT != nil {
+				return productcontract.ErrProductPriceInvalid
+			}
+			continue
+		}
+		if input.CostUSDT == nil {
+			return productcontract.ErrProductPriceInvalid
+		}
+		cost := *input.CostUSDT
+		if !cost.IsPositive() || !cost.Equal(cost.Round(2)) {
+			return productcontract.ErrProductPriceInvalid
+		}
+		if rate.IsZero() {
+			if s.costRate == nil {
+				return productcontract.ErrProductPriceInvalid
+			}
+			var err error
+			rate, err = s.costRate()
+			if err != nil {
+				return err
+			}
+			if !rate.IsPositive() {
+				return productcontract.ErrProductPriceInvalid
+			}
+		}
+		input.CostPriceAmount = cost.Mul(rate).Round(2)
+	}
+	return nil
 }

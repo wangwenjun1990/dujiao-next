@@ -169,6 +169,9 @@ func (s *WriteService) Update(id string, input CreateProductInput) (*productdoma
 				row.CostPriceAmount = existing.CostPriceAmount.Decimal
 			}
 		}
+		if err := s.applySKUCosts(input.SKUs, policy.IsGPT); err != nil {
+			return nil, err
+		}
 		var normalizeErr error
 		normalizedSKUs, priceAmount, manualStockTotal, normalizeErr = s.normalizeProductSKUInputs(input.SKUs, fulfillmentType, policy.LocalCatalog, existingSKUMap)
 		if normalizeErr != nil {
