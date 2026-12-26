@@ -1737,6 +1737,7 @@
     "amountOriginal": "Original amount",
     "amountDiscount": "Coupon amount",
     "amountTotal": "Total amount",
+    "failureTitle": "Failure reason",
     "amountWalletPaid": "Wallet paid",
     "amountOnlinePaid": "Online paid",
     "amountRefunded": "Refunded amount",

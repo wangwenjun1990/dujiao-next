@@ -26,6 +26,8 @@ type CardView struct {
 	ID                  uint         `json:"id"`
 	Name                string       `json:"name"`
 	Masked              string       `json:"masked"`
+	ExpMonth            string       `json:"exp_month,omitempty"`
+	ExpYear             string       `json:"exp_year,omitempty"`
 	MaxUses             int          `json:"max_uses"`
 	UsedCount           int          `json:"used_count"`
 	Balance             money.Amount `json:"balance_usdt"`

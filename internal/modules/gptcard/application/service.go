@@ -209,11 +209,15 @@ func normalizeExpiry(month, year string) (string, string, error) {
 
 func (s *Service) view(card domain.Card) contract.CardView {
 	masked := ""
-	if number, _, _, _, err := s.Decrypt(&card); err == nil && len(number) >= 4 {
-		masked = "**** **** **** " + number[len(number)-4:]
+	expMonth, expYear := "", ""
+	if number, month, year, _, err := s.Decrypt(&card); err == nil {
+		expMonth, expYear = month, year
+		if len(number) >= 4 {
+			masked = "**** **** **** " + number[len(number)-4:]
+		}
 	}
 	available := card.Balance.Decimal.Sub(card.ReservedBalance.Decimal)
-	return contract.CardView{ID: card.ID, Name: card.Name, Masked: masked, MaxUses: card.MaxUses, UsedCount: card.UsedCount, Balance: card.Balance, ReservedBalance: card.ReservedBalance, AvailableBalance: money.FromDecimal(available), ConsecutiveFailures: card.ConsecutiveFailures, Enabled: card.Enabled, DisabledReason: card.DisabledReason, CredentialsLocked: card.UsedCount > 0 || card.ReservedCount > 0, SupportedRegions: append([]string{}, card.SupportedRegions...), SortOrder: card.SortOrder}
+	return contract.CardView{ID: card.ID, Name: card.Name, Masked: masked, ExpMonth: expMonth, ExpYear: expYear, MaxUses: card.MaxUses, UsedCount: card.UsedCount, Balance: card.Balance, ReservedBalance: card.ReservedBalance, AvailableBalance: money.FromDecimal(available), ConsecutiveFailures: card.ConsecutiveFailures, Enabled: card.Enabled, DisabledReason: card.DisabledReason, CredentialsLocked: card.UsedCount > 0 || card.ReservedCount > 0, SupportedRegions: append([]string{}, card.SupportedRegions...), SortOrder: card.SortOrder}
 }
 
 func normalizeRegions(regions []string) jsonslice.Strings {

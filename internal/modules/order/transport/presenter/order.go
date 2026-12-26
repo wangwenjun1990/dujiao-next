@@ -67,6 +67,7 @@ type OrderDetail struct {
 	GuestEmail               string            `json:"guest_email,omitempty"`
 	GuestLocale              string            `json:"guest_locale,omitempty"`
 	Status                   string            `json:"status"`
+	FailureMessage           string            `json:"failure_message,omitempty"`
 	Currency                 string            `json:"currency"`
 	OriginalAmount           money.Amount      `json:"original_amount"`
 	DiscountAmount           money.Amount      `json:"discount_amount"`
@@ -151,6 +152,26 @@ func NewOrderDetailTruncated(o *orderdomain.Order) OrderDetail {
 	d := NewOrderDetail(o)
 	truncateFulfillment(&d)
 	return d
+}
+
+// AttachFailureMessage adds a safe procurement failure reason to a public order
+// detail. The caller controls lookup so the presenter remains independent of
+// the procurement module.
+func AttachFailureMessage(detail *OrderDetail, order *orderdomain.Order, lookup func(string) (string, bool)) {
+	if detail == nil || order == nil || lookup == nil {
+		return
+	}
+	if message, ok := lookup(order.OrderNo); ok {
+		detail.FailureMessage = message
+	}
+	for i := range order.Children {
+		if i < len(detail.Children) {
+			AttachFailureMessage(&detail.Children[i], &order.Children[i], lookup)
+			if detail.FailureMessage == "" {
+				detail.FailureMessage = detail.Children[i].FailureMessage
+			}
+		}
+	}
 }
 
 func truncateFulfillment(d *OrderDetail) {

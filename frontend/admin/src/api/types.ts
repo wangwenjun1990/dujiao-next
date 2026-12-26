@@ -1293,6 +1293,8 @@ export interface AdminGPTCard {
   id: number
   name: string
   masked: string
+  exp_month?: string
+  exp_year?: string
   max_uses: number
   used_count: number
   balance_usdt: string

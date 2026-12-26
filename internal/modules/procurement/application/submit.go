@@ -223,8 +223,8 @@ func (s *Service) SubmitToUpstream(procurementOrderID uint) error {
 			}
 			// 先记录拒绝，再释放预占，避免补投任务重复下单。
 			rejectErr := s.handleSubmitFailure(procOrder, connection, errMsg, false)
-			if disableErr := s.gptCards.DisableAndReleaseOrderReservation(procOrder.ID, errMsg); disableErr != nil {
-				return fmt.Errorf("disable GPT card and release: %w", disableErr)
+			if releaseErr := s.gptCards.ReleaseOrderReservation(procOrder.ID); releaseErr != nil {
+				return fmt.Errorf("release GPT card reservation: %w", releaseErr)
 			}
 			return rejectErr
 		}

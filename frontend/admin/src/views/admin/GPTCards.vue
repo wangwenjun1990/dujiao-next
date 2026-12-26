@@ -111,15 +111,23 @@ const openCreate = () => {
   showModal.value = true
 }
 
-const openEdit = (card: AdminGPTCard) => {
-  editing.value = card
+const openEdit = async (card: AdminGPTCard) => {
+	let detail = card
+	try {
+		const response = await adminAPI.getGPTCard(card.id)
+		if (response.data?.data) detail = response.data.data as AdminGPTCard
+	} catch (error: any) {
+		notifyError(error?.response?.data?.message || error?.message)
+		return
+	}
+	editing.value = detail
   resetForm()
   Object.assign(form, {
-    name: card.name,
-    max_uses: card.max_uses,
-    enabled: card.enabled,
-    sort_order: card.sort_order,
-    supported_regions: [...(card.supported_regions || [])],
+		name: detail.name,
+		max_uses: detail.max_uses,
+		enabled: detail.enabled,
+		sort_order: detail.sort_order,
+		supported_regions: [...(detail.supported_regions || [])],
   })
   showModal.value = true
 }
@@ -425,6 +433,11 @@ onMounted(() => { void loadCards(); void loadPendingReservations(); void loadExc
               </div>
             </div>
           </template>
+          <div v-if="editing" class="rounded-md border bg-muted/30 p-3 text-sm text-muted-foreground">
+            <div>{{ editing.masked || t('gptCards.fields.number') }}</div>
+            <div class="mt-1">{{ t('gptCards.fields.month') }} / {{ t('gptCards.fields.year') }}: {{ editing.exp_month || '—' }} / {{ editing.exp_year || '—' }}</div>
+            <div class="mt-1">{{ t('gptCards.hints.replace') }}</div>
+          </div>
           <div class="grid gap-4 sm:grid-cols-2">
             <div>
               <label class="mb-1.5 block text-xs font-medium text-muted-foreground">{{ t('gptCards.fields.maxUses') }}</label>

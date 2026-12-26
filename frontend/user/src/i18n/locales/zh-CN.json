@@ -1685,6 +1685,7 @@
     "amountOriginal": "原始金额",
     "amountDiscount": "礼券金额",
     "amountTotal": "实付金额",
+    "failureTitle": "处理失败原因",
     "amountWalletPaid": "余额支付",
     "amountOnlinePaid": "在线支付",
     "amountRefunded": "已退款金额",

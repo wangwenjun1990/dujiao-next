@@ -208,17 +208,22 @@ type OrderPaymentChannelsRequest struct {
 
 // UserHandler 处理前台用户订单 HTTP（只读 + 取消 + 支付渠道查询）。
 type UserHandler struct {
-	orders   UserOrderQuery
-	payments PaymentChannelPolicy
-	refunds  RefundRecordDirectory
-	users    UserLookup
+	orders      UserOrderQuery
+	payments    PaymentChannelPolicy
+	refunds     RefundRecordDirectory
+	users       UserLookup
+	procurement procurementcontract.UseCase
 }
 
-func NewUserHandler(orders UserOrderQuery, payments PaymentChannelPolicy, refunds RefundRecordDirectory, users UserLookup) *UserHandler {
+func NewUserHandler(orders UserOrderQuery, payments PaymentChannelPolicy, refunds RefundRecordDirectory, users UserLookup, procurement ...procurementcontract.UseCase) *UserHandler {
 	if orders == nil {
 		panic("order user handler: orders is nil")
 	}
-	return &UserHandler{orders: orders, payments: payments, refunds: refunds, users: users}
+	var procurementService procurementcontract.UseCase
+	if len(procurement) > 0 {
+		procurementService = procurement[0]
+	}
+	return &UserHandler{orders: orders, payments: payments, refunds: refunds, users: users, procurement: procurementService}
 }
 
 func tenantFromRequest(c *gin.Context) reseller.TenantContext {
@@ -303,6 +308,7 @@ func (h *UserHandler) GetOrderByOrderNo(c *gin.Context) {
 	}
 
 	orderDetail := orderpresenter.NewOrderDetailTruncated(order)
+	attachProcurementFailure(&orderDetail, order, h.procurement)
 	enrichOrderWithAllowedChannels(h.payments, order, &orderDetail)
 	enrichOrderWithRefundRecords(h.refunds, order, &orderDetail)
 	response.Success(c, orderDetail)
@@ -479,6 +485,30 @@ func enrichOrderWithAllowedChannels(payments PaymentChannelPolicy, order *orderd
 	if len(allowed) > 0 {
 		detail.AllowedPaymentChannelIDs = allowed
 	}
+}
+
+func attachProcurementFailure(detail *orderpresenter.OrderDetail, order *orderdomain.Order, procurement procurementcontract.UseCase) {
+	if procurement == nil {
+		return
+	}
+	orderpresenter.AttachFailureMessage(detail, order, func(orderNo string) (string, bool) {
+		proc, err := procurement.GetByLocalOrderNo(strings.TrimSpace(orderNo))
+		if err != nil || proc == nil {
+			return "", false
+		}
+		if proc.Connection == nil || !strings.EqualFold(strings.TrimSpace(proc.Connection.Protocol), constants.ConnectionProtocolGPTAPI) {
+			return "", false
+		}
+		status := strings.ToLower(strings.TrimSpace(proc.Status))
+		if status != constants.ProcurementStatusFailed && status != constants.ProcurementStatusRejected && status != constants.ProcurementStatusCanceled {
+			return "", false
+		}
+		message := strings.TrimSpace(proc.ErrorMessage)
+		if message == "" {
+			return "", false
+		}
+		return message, true
+	})
 }
 
 func collectRefundRelevantOrderIDs(order *orderdomain.Order) []uint {

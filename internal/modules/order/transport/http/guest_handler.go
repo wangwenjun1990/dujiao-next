@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
+	procurementcontract "github.com/dujiao-next/internal/modules/procurement/contract"
 
 	orderpresenter "github.com/dujiao-next/internal/modules/order/transport/presenter"
 	reseller "github.com/dujiao-next/internal/modules/reseller/contract"
@@ -23,16 +24,21 @@ type GuestOrderQuery interface {
 
 // GuestHandler 处理前台游客订单只读 HTTP。
 type GuestHandler struct {
-	orders   GuestOrderQuery
-	payments PaymentChannelPolicy
-	refunds  RefundRecordDirectory
+	orders      GuestOrderQuery
+	payments    PaymentChannelPolicy
+	refunds     RefundRecordDirectory
+	procurement procurementcontract.UseCase
 }
 
-func NewGuestHandler(orders GuestOrderQuery, payments PaymentChannelPolicy, refunds RefundRecordDirectory) *GuestHandler {
+func NewGuestHandler(orders GuestOrderQuery, payments PaymentChannelPolicy, refunds RefundRecordDirectory, procurement ...procurementcontract.UseCase) *GuestHandler {
 	if orders == nil {
 		panic("order guest handler: orders is nil")
 	}
-	return &GuestHandler{orders: orders, payments: payments, refunds: refunds}
+	var procurementService procurementcontract.UseCase
+	if len(procurement) > 0 {
+		procurementService = procurement[0]
+	}
+	return &GuestHandler{orders: orders, payments: payments, refunds: refunds, procurement: procurementService}
 }
 
 // ListGuestOrders 获取游客订单列表
@@ -111,6 +117,7 @@ func (h *GuestHandler) GetGuestOrderByOrderNo(c *gin.Context) {
 		return
 	}
 	orderDetail := orderpresenter.NewOrderDetailTruncated(order)
+	attachProcurementFailure(&orderDetail, order, h.procurement)
 	enrichOrderWithAllowedChannels(h.payments, order, &orderDetail)
 	enrichOrderWithRefundRecords(h.refunds, order, &orderDetail)
 	response.Success(c, orderDetail)

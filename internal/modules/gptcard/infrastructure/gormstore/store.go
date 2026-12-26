@@ -208,8 +208,10 @@ func (s *Store) releaseOrderReservation(orderID uint, cardFailure bool, reason s
 			return err
 		}
 		allowed := []string{"reserved"}
-		if cardFailure {
+		if !cardFailure {
 			allowed = append(allowed, "in_flight", "accepted")
+		}
+		if cardFailure {
 			if reservation.Status == "consumed" {
 				return fmt.Errorf("reservation already settled")
 			}

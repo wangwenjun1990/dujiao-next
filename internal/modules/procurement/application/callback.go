@@ -76,7 +76,7 @@ func (s *Service) HandleUpstreamCallback(procurementOrderID uint, upstreamStatus
 				return err
 			}
 		case "canceled":
-			if err := s.gptCards.DisableAndReleaseOrderReservation(procOrder.ID, reason); err != nil {
+			if err := s.gptCards.ReleaseOrderReservation(procOrder.ID); err != nil {
 				return err
 			}
 			updates["error_message"] = reason

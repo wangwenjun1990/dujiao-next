@@ -1737,6 +1737,7 @@
     "amountOriginal": "原始金額",
     "amountDiscount": "禮券金額",
     "amountTotal": "實付金額",
+    "failureTitle": "處理失敗原因",
     "amountWalletPaid": "餘額支付",
     "amountOnlinePaid": "線上支付",
     "amountRefunded": "已退款金額",

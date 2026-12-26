@@ -54,6 +54,10 @@
         </div>
       </div>
 
+      <div v-if="order.failure_message" class="mb-[18px] rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">
+        <div class="font-semibold">{{ t('orderDetail.failureTitle') }}</div>
+        <div class="mt-1 whitespace-pre-wrap break-words">{{ order.failure_message }}</div>
+      </div>
       <GPTSessionForm :order="order" guest :guest-auth="auth" @submitted="debouncedLoadOrder()" />
       <VaultOrderBody
         :order="order"

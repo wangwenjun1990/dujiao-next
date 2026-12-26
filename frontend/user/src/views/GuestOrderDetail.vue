@@ -66,6 +66,11 @@
           </div>
         </div>
 
+        <div v-if="order.failure_message" class="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">
+          <div class="font-semibold">{{ t('orderDetail.failureTitle') }}</div>
+          <div class="mt-1 whitespace-pre-wrap break-words">{{ order.failure_message }}</div>
+        </div>
+
         <div v-if="order.children && order.children.length > 0"
           class="theme-float rounded-[22px] bg-card p-5 md:p-6">
           <h2 class="mb-4 text-[17px] font-bold">{{ t('orderDetail.childOrdersTitle') }}</h2>
