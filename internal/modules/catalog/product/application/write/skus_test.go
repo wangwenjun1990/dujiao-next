@@ -87,6 +87,30 @@ func TestSyncSingleProductSKUMultipleRowsKeepsSingleActive(t *testing.T) {
 	}
 }
 
+func TestApplyProductSKUsWithStockGuardAllowsSwappingCodes(t *testing.T) {
+	service := NewWriteService(Options{})
+	repo := &memorySKURepository{rows: []productdomain.ProductSKU{
+		{ID: 2, ProductID: 42, SKUCode: "gpt-pro5x-clp", IsActive: true},
+		{ID: 3, ProductID: 42, SKUCode: "gpt-pro5x-egp", IsActive: true},
+	}}
+
+	err := service.applyProductSKUsWithStockGuard(repo, nil, 42, "", []normalizedProductSKU{
+		{ID: 2, SKUCode: "gpt-pro5x-egp", IsActive: true},
+		{ID: 3, SKUCode: "gpt-pro5x-clp", IsActive: true},
+	}, true)
+	if err != nil {
+		t.Fatalf("swapping SKU codes should succeed, got %v", err)
+	}
+
+	rows, err := repo.ListByProduct(42, false)
+	if err != nil {
+		t.Fatalf("list swapped SKUs: %v", err)
+	}
+	if rows[0].SKUCode != "gpt-pro5x-egp" || rows[1].SKUCode != "gpt-pro5x-clp" {
+		t.Fatalf("unexpected swapped SKU codes: %+v", rows)
+	}
+}
+
 func TestSyncSingleProductSKURenamesSurvivorToDefault(t *testing.T) {
 	service := NewWriteService(Options{})
 	repo := newSyncSingleSKURepo(t)

@@ -203,7 +203,7 @@ func (s *WriteService) Update(id string, input CreateProductInput) (*productdoma
 		skuRepo := repositories.SKUs
 		cardSecretRepo := repositories.CardSecrets
 		if len(normalizedSKUs) > 0 {
-			if err := s.applyProductSKUsWithStockGuard(skuRepo, cardSecretRepo, product.ID, fulfillmentType, normalizedSKUs); err != nil {
+			if err := s.applyProductSKUsWithStockGuard(skuRepo, cardSecretRepo, product.ID, fulfillmentType, normalizedSKUs, policy.IsGPT); err != nil {
 				return err
 			}
 		} else if err := s.syncSingleProductSKU(skuRepo, cardSecretRepo, product.ID, fulfillmentType, priceAmount, product.CostPriceAmount.Decimal, singleSKUStock); err != nil {

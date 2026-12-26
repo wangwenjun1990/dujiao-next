@@ -171,7 +171,7 @@ func (s *WriteService) Create(input CreateProductInput) (*productdomain.Product,
 			}
 		}
 		if len(normalizedSKUs) > 0 {
-			if err := s.applyProductSKUsWithStockGuard(skuRepo, cardSecretRepo, product.ID, fulfillmentType, normalizedSKUs); err != nil {
+			if err := s.applyProductSKUsWithStockGuard(skuRepo, cardSecretRepo, product.ID, fulfillmentType, normalizedSKUs, isGPT); err != nil {
 				return err
 			}
 		} else if err := s.syncSingleProductSKU(skuRepo, cardSecretRepo, product.ID, fulfillmentType, priceAmount, costPriceAmount, &manualStockTotal); err != nil {

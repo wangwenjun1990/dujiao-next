@@ -1,7 +1,9 @@
 package productwrite
 
 import (
+	"fmt"
 	"strings"
+	"time"
 
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
 	"github.com/dujiao-next/internal/shared/gptregion"
@@ -191,7 +193,7 @@ func (s *WriteService) normalizeProductSKUInputs(inputs []ProductSKUInput, fulfi
 		}
 		codeKey := strings.ToLower(skuCode)
 		if _, exists := seenCode[codeKey]; exists {
-			return nil, decimal.Zero, 0, productcontract.ErrProductSKUInvalid
+			return nil, decimal.Zero, 0, productcontract.ErrProductSKUCodeExists
 		}
 		seenCode[codeKey] = struct{}{}
 
@@ -333,6 +335,7 @@ func (s *WriteService) applyProductSKUsWithStockGuard(
 	productID uint,
 	fulfillmentType string,
 	rows []normalizedProductSKU,
+	allowCodeSwap bool,
 ) error {
 	if skuRepo == nil || productID == 0 || len(rows) == 0 {
 		return productcontract.ErrProductSKUInvalid
@@ -349,6 +352,20 @@ func (s *WriteService) applyProductSKUsWithStockGuard(
 	}
 	if err := s.ensureAutoSKUCardSecretStockSafe(cardSecretRepo, productID, fulfillmentType, existingRows, rows, existingByID, existingByCode); err != nil {
 		return err
+	}
+
+	// PostgreSQL checks the unique (product_id, sku_code) index on every UPDATE.
+	// Move all existing rows to temporary unique codes first so two SKU codes can
+	// be swapped in one request without an intermediate unique-index conflict.
+	if allowCodeSwap {
+		temporarySuffix := time.Now().UnixNano()
+		for index := range existingRows {
+			existing := existingRows[index]
+			existing.SKUCode = fmt.Sprintf("__dujiao_tmp_%d_%d_%d", productID, existing.ID, temporarySuffix+int64(index))
+			if err := skuRepo.Update(&existing); err != nil {
+				return err
+			}
+		}
 	}
 
 	kept := make(map[uint]struct{}, len(rows))

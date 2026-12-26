@@ -21,6 +21,7 @@ import (
 	"github.com/dujiao-next/internal/shared/money"
 
 	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/shopspring/decimal"
 )
 
@@ -67,6 +68,14 @@ type AdminProductHandler struct {
 	settings    LowStockThresholdProvider
 	mappings    ProductMappingLookup
 	skuMappings SKUMappingLookup
+}
+
+func isProductSKUCodeConflict(err error) bool {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) {
+		return pgErr.Code == "23505" && pgErr.ConstraintName == "idx_product_sku_code"
+	}
+	return strings.Contains(err.Error(), "idx_product_sku_code")
 }
 
 // NewAdminProductHandler 创建后台商品 Handler。
@@ -426,12 +435,20 @@ func (h *AdminProductHandler) CreateProduct(c *gin.Context) {
 			ginutil.RespondError(c, response.CodeBadRequest, "error.bad_request", nil)
 			return
 		}
+		if errors.Is(err, productcontract.ErrProductSKUCodeExists) {
+			ginutil.RespondError(c, response.CodeBadRequest, "error.product_sku_code_exists", nil)
+			return
+		}
 		if errors.Is(err, productcontract.ErrProductAffiliateRateInvalid) {
 			ginutil.RespondError(c, response.CodeBadRequest, "error.product_affiliate_rate_invalid", nil)
 			return
 		}
 		if errors.Is(err, productcontract.ErrProductSKUHasCardSecretStock) {
 			ginutil.RespondError(c, response.CodeBadRequest, "error.product_sku_has_card_secret_stock", nil)
+			return
+		}
+		if isProductSKUCodeConflict(err) {
+			ginutil.RespondError(c, response.CodeBadRequest, "error.product_sku_code_exists", nil)
 			return
 		}
 		ginutil.RespondError(c, response.CodeInternal, "error.product_create_failed", err)
@@ -507,12 +524,20 @@ func (h *AdminProductHandler) UpdateProduct(c *gin.Context) {
 			ginutil.RespondError(c, response.CodeBadRequest, "error.bad_request", nil)
 			return
 		}
+		if errors.Is(err, productcontract.ErrProductSKUCodeExists) {
+			ginutil.RespondError(c, response.CodeBadRequest, "error.product_sku_code_exists", nil)
+			return
+		}
 		if errors.Is(err, productcontract.ErrProductAffiliateRateInvalid) {
 			ginutil.RespondError(c, response.CodeBadRequest, "error.product_affiliate_rate_invalid", nil)
 			return
 		}
 		if errors.Is(err, productcontract.ErrProductSKUHasCardSecretStock) {
 			ginutil.RespondError(c, response.CodeBadRequest, "error.product_sku_has_card_secret_stock", nil)
+			return
+		}
+		if isProductSKUCodeConflict(err) {
+			ginutil.RespondError(c, response.CodeBadRequest, "error.product_sku_code_exists", nil)
 			return
 		}
 		ginutil.RespondError(c, response.CodeInternal, "error.product_update_failed", err)
