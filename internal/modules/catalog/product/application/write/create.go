@@ -74,7 +74,6 @@ func (s *WriteService) Create(input CreateProductInput) (*productdomain.Product,
 		minPurchaseQuantity = productdomain.NormalizePurchaseQuantityLimit(*input.MinPurchaseQuantity)
 	}
 	if isGPT {
-		maxPurchaseQuantity = 1
 		if len(input.SKUs) == 0 {
 			return nil, productcontract.ErrProductSKUInvalid
 		}

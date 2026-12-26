@@ -722,7 +722,7 @@ const handleSubmit = async () => {
     const maxPurchaseQuantityValue = Number.isFinite(normalizedMaxPurchaseQuantity) && normalizedMaxPurchaseQuantity > 0
       ? Math.floor(normalizedMaxPurchaseQuantity)
       : 0
-    if (!editingIsGPTAPI.value && minPurchaseQuantityValue > 0 && maxPurchaseQuantityValue > 0 && minPurchaseQuantityValue > maxPurchaseQuantityValue) {
+    if (minPurchaseQuantityValue > 0 && maxPurchaseQuantityValue > 0 && minPurchaseQuantityValue > maxPurchaseQuantityValue) {
       throw new Error(t('admin.products.form.purchaseLimitInvalid'))
     }
     const effectiveManualStockTotal = normalizedSKUs.length
@@ -752,7 +752,7 @@ const handleSubmit = async () => {
       tags: form.tags,
       purchase_type: form.purchase_type,
       min_purchase_quantity: editingIsGPTAPI.value ? 1 : minPurchaseQuantityValue,
-      max_purchase_quantity: editingIsGPTAPI.value ? 1 : maxPurchaseQuantityValue,
+      max_purchase_quantity: maxPurchaseQuantityValue,
       stock_display_mode: form.stock_display_mode,
       fulfillment_type: editingIsGPTAPI.value ? 'upstream' : form.fulfillment_type,
       gpt_connection_id: editingIsGPTAPI.value && !isEditing.value ? Number(form.gpt_connection_id) : undefined,
@@ -946,8 +946,7 @@ watch(
           <div class="col-span-1">
             <label class="block text-xs font-medium text-muted-foreground mb-1.5">{{ t('admin.products.form.maxPurchaseQuantity') }}</label>
             <Input
-              :model-value="editingIsGPTAPI ? 1 : form.max_purchase_quantity"
-              :disabled="editingIsGPTAPI"
+              :model-value="form.max_purchase_quantity"
               @update:model-value="form.max_purchase_quantity = $event === '' ? '' : Number($event)"
               type="number"
               min="1"
