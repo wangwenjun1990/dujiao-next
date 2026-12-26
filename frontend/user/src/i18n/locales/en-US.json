@@ -4,6 +4,12 @@
     "heroAccent": "ready when you are.",
     "heroDescription": "Browse by category and track delivery from your orders."
   },
+  "luma": {
+    "ai": "AI",
+    "subscription": "Subscriptions",
+    "description": "Choose a plan and track your top-up anytime.",
+    "choosePlan": "View plans"
+  },
   "nest": {
     "welcome": "Welcome to {name}",
     "heroTitle": "A little more possibility,",

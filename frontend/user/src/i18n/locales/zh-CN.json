@@ -4,6 +4,12 @@
     "heroAccent": "随时就绪。",
     "heroDescription": "按分类挑选数字商品，购买后可在订单中查看交付进度。"
   },
+  "luma": {
+    "ai": "AI",
+    "subscription": "订阅代充",
+    "description": "选择适合你的套餐，随时查看充值进度。",
+    "choosePlan": "选择套餐"
+  },
   "nest": {
     "welcome": "欢迎来到 {name}",
     "heroTitle": "给数字生活，",

@@ -4,6 +4,12 @@
     "heroAccent": "隨時就緒。",
     "heroDescription": "依分類挑選數位商品，購買後可在訂單中查看交付進度。"
   },
+  "luma": {
+    "ai": "AI",
+    "subscription": "訂閱代儲",
+    "description": "選擇適合你的方案，隨時查看儲值進度。",
+    "choosePlan": "選擇方案"
+  },
   "nest": {
     "welcome": "歡迎來到 {name}",
     "heroTitle": "給數位生活，",
