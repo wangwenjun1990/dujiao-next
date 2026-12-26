@@ -541,6 +541,7 @@ const (
 	StorefrontTemplateAtelier = "atelier"
 	StorefrontTemplateNest    = "nest"
 	StorefrontTemplateMint    = "mint"
+	StorefrontTemplateLuma    = "luma"
 	StorefrontTemplateDefault = StorefrontTemplateClassic
 )
 

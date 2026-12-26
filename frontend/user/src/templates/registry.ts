@@ -8,9 +8,9 @@ import { useAppStore } from '../stores/app'
  *   独立模板缺页时自动回退 classic，并通过各自 Layout/CSS 令牌统一整站视觉。
  */
 
-export type StorefrontTemplate = 'classic' | 'vault' | 'atelier' | 'nest' | 'mint'
+export type StorefrontTemplate = 'classic' | 'vault' | 'atelier' | 'nest' | 'mint' | 'luma'
 
-export const STOREFRONT_TEMPLATES: StorefrontTemplate[] = ['classic', 'vault', 'atelier', 'nest', 'mint']
+export const STOREFRONT_TEMPLATES: StorefrontTemplate[] = ['classic', 'vault', 'atelier', 'nest', 'mint', 'luma']
 export const DEFAULT_TEMPLATE: StorefrontTemplate = 'classic'
 
 const OVERRIDE_KEY = 'dj-storefront-template'
@@ -91,6 +91,7 @@ export const getActiveTemplate = (): StorefrontTemplate => {
 const vaultViews = import.meta.glob('./vault/**/*.vue')
 const atelierViews = import.meta.glob('./atelier/**/*.vue')
 const nestViews = import.meta.glob('./nest/**/*.vue')
+const lumaViews = import.meta.glob('./luma/**/*.vue')
 
 type ViewLoader = () => Promise<unknown>
 
@@ -110,6 +111,11 @@ export const templateView = (name: string, classicLoader: ViewLoader): ViewLoade
         } else if (active === 'nest' || active === 'mint') {
             const loader = nestViews[`./nest/${name}.vue`]
             if (loader) return loader()
+        } else if (active === 'luma') {
+            const loader = lumaViews[`./luma/${name}.vue`]
+            if (loader) return loader()
+            const fallback = nestViews[`./nest/${name}.vue`]
+            if (fallback) return fallback()
         }
         return classicLoader()
     }

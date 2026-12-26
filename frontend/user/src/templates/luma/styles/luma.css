@@ -1,0 +1,56 @@
+.luma-scope,
+body.luma-tokens {
+  --ui-bg-page: #0d1117;
+  --ui-bg-elevated: #151b24;
+  --ui-bg-soft: #1b2430;
+  --ui-bg-muted: #253142;
+  --ui-bg-overlay: #151b24ed;
+  --ui-bg-overlay-strong: #151b24f5;
+  --ui-text-primary: #f3f6fb;
+  --ui-text-secondary: #aab7c8;
+  --ui-text-muted: #718095;
+  --ui-text-on-accent: #0d1117;
+  --ui-border: #2a3646;
+  --ui-border-strong: #3b4c62;
+  --ui-accent: #8df4d0;
+  --ui-accent-hover: #b2ffe3;
+  --ui-accent-soft: #8df4d018;
+  --ui-focus-ring: #8df4d060;
+  --ui-price-primary: #8df4d0;
+  --ui-price-promotion: #ff9b8a;
+  --ui-price-original: #8090a4;
+  --ui-shadow-1: 0 8px 28px #00000018;
+  --ui-shadow-2: 0 18px 60px #0000002d;
+  --ui-shadow-3: 0 28px 90px #00000052;
+  --nest-hero-bg: #17202d;
+  --nest-grid: #8df4d014;
+  color: var(--ui-text-primary);
+  background: #0d1117;
+}
+
+.luma-scope > nav {
+  --ui-bg-elevated: #101720;
+  --ui-bg-soft: #ffffff12;
+  --ui-text-primary: #f3f6fb;
+  --ui-text-secondary: #c1ccda;
+  --ui-text-muted: #9aa8ba;
+  --ui-border: #ffffff12;
+  background: #101720d9;
+  box-shadow: 0 14px 40px #00000026;
+}
+
+.luma-scope > nav .container { max-width: 1320px; }
+.luma-scope > nav .theme-wordmark-text { font-size: 18px; letter-spacing: -.03em; }
+.luma-scope > footer { background: #101720; border-color: #ffffff12; }
+.luma-scope .nest-panel { border-color: #ffffff12; background: #151b24; box-shadow: var(--ui-shadow-1); }
+.luma-scope .nest-button { border-radius: 999px; box-shadow: 0 8px 22px #8df4d01f; }
+.luma-scope .nest-button:hover { transform: translateY(-1px); }
+
+.luma-scope .nest-catalog { gap: 30px; }
+.luma-scope .nest-product-grid { gap: 18px; }
+.luma-scope .nest-search { background: #111821; border-color: #ffffff18; }
+.luma-scope .nest-category.is-active { background: #8df4d018; }
+
+@media (prefers-reduced-motion: reduce) {
+  .luma-scope *, .luma-scope *::before, .luma-scope *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}

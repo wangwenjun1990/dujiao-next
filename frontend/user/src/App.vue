@@ -34,6 +34,16 @@
         </ErrorBoundary>
       </NestLayout>
 
+      <LumaLayout v-else-if="activeTemplate === 'luma' && !isResellerConsole">
+        <ErrorBoundary>
+          <RouterView v-slot="{ Component }">
+            <Transition name="page-fade" mode="out-in">
+              <component :is="Component" />
+            </Transition>
+          </RouterView>
+        </ErrorBoundary>
+      </LumaLayout>
+
       <!-- classic 模板 / 分销控制台（保持原有结构不变） -->
       <template v-else>
         <Navbar v-if="!isResellerConsole" />
@@ -76,6 +86,7 @@ import MobileBottomNav from './components/MobileBottomNav.vue'
 const VaultLayout = defineAsyncComponent(() => import('./templates/vault/layout/VaultLayout.vue'))
 const AtelierLayout = defineAsyncComponent(() => import('./templates/atelier/layout/AtelierLayout.vue'))
 const NestLayout = defineAsyncComponent(() => import('./templates/nest/layout/NestLayout.vue'))
+const LumaLayout = defineAsyncComponent(() => import('./templates/luma/layout/LumaLayout.vue'))
 
 // config 由 router.beforeEach 统一加载，无需在此重复调用
 const appStore = useAppStore()

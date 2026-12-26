@@ -345,7 +345,7 @@ func normalizeSiteDefaultTheme(raw interface{}) string {
 	}
 }
 
-// normalizeStorefrontTemplate 归一化店面模板，允许 classic、vault、atelier、nest 或 mint，默认 classic。
+// normalizeStorefrontTemplate 归一化店面模板，允许 classic、vault、atelier、nest、mint 或 luma，默认 classic。
 func normalizeStorefrontTemplate(raw interface{}) string {
 	switch normalizeSettingText(raw) {
 	case constants.StorefrontTemplateVault:
@@ -356,6 +356,8 @@ func normalizeStorefrontTemplate(raw interface{}) string {
 		return constants.StorefrontTemplateMint
 	case constants.StorefrontTemplateNest:
 		return constants.StorefrontTemplateNest
+	case constants.StorefrontTemplateLuma:
+		return constants.StorefrontTemplateLuma
 	default:
 		return constants.StorefrontTemplateDefault
 	}
