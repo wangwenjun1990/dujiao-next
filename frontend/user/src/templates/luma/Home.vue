@@ -12,10 +12,16 @@
           <RouterLink to="/guest/orders" class="luma-secondary"><ClipboardList class="h-4 w-4" aria-hidden="true" />{{ t('navbar.guestOrders') }}</RouterLink>
         </div>
       </div>
-      <div class="luma-orbit" aria-hidden="true">
-        <div class="luma-orbit-ring luma-orbit-ring-one"></div>
-        <div class="luma-orbit-ring luma-orbit-ring-two"></div>
-        <div class="luma-orbit-core"><Sparkles class="h-8 w-8" /></div>
+      <div class="luma-visual" aria-hidden="true">
+        <div class="luma-sky"></div>
+        <div class="luma-moon"><span></span></div>
+        <div class="luma-stars luma-stars-one"></div>
+        <div class="luma-stars luma-stars-two"></div>
+        <div class="luma-mountain luma-mountain-back"></div>
+        <div class="luma-mountain luma-mountain-front"></div>
+        <div class="luma-water"></div>
+        <div class="luma-water-glow"></div>
+        <div class="luma-visual-caption"><Sparkles /><span>quietly<br />in motion</span></div>
       </div>
     </section>
 
@@ -96,11 +102,20 @@ onMounted(async () => {
 .luma-hero-description { max-width: 480px; margin-top: 22px; color: #aab7c8; font-size: 15px; line-height: 1.8; }
 .luma-secondary { display: inline-flex; min-height: 42px; align-items: center; gap: 8px; border: 1px solid #ffffff1c; border-radius: 999px; padding: 10px 17px; color: #c5d0de; font-size: 14px; transition: background 180ms, border-color 180ms; }
 .luma-secondary:hover { border-color: #8df4d055; background: #8df4d012; }
-.luma-orbit { position: absolute; right: 4%; top: 50%; width: min(42vw, 430px); aspect-ratio: 1; transform: translateY(-50%); }
-.luma-orbit-ring { position: absolute; inset: 10%; border: 1px solid #8df4d035; border-radius: 50%; transform: rotate(-24deg) skewX(-12deg); }
-.luma-orbit-ring-one { box-shadow: 0 0 80px #8df4d012 inset, 0 0 50px #8df4d012; }
-.luma-orbit-ring-two { inset: 22%; transform: rotate(34deg) skewX(18deg); border-color: #b695ff40; }
-.luma-orbit-core { position: absolute; left: 50%; top: 50%; display: grid; width: 90px; height: 90px; place-items: center; border: 1px solid #ffffff38; border-radius: 28px; background: linear-gradient(145deg, #8df4d0, #b695ff); color: #10161f; box-shadow: 0 0 70px #8df4d070; transform: translate(-50%, -50%) rotate(12deg); }
+.luma-visual { position: absolute; right: 3%; top: 50%; width: min(38vw, 390px); height: 300px; overflow: hidden; border-radius: 28px; background: linear-gradient(180deg, #17253a 0%, #111a2c 55%, #0d1521 100%); box-shadow: 0 25px 70px #00000045; transform: translateY(-50%); }
+.luma-sky { position: absolute; inset: 0; background: radial-gradient(circle at 67% 25%, #8df4d020 0, transparent 25%), linear-gradient(150deg, transparent 40%, #a879ff12 75%, transparent); }
+.luma-moon { position: absolute; top: 37px; right: 74px; width: 82px; height: 82px; border-radius: 50%; background: #dffcf2; box-shadow: 0 0 34px #b6ffe76e, 0 0 90px #8df4d026; }
+.luma-moon::after { position: absolute; inset: 8px -4px 2px 9px; border-radius: 50%; background: #17253a; content: ''; }
+.luma-moon span { position: absolute; z-index: 1; top: 22px; left: 22px; width: 8px; height: 8px; border-radius: 50%; background: #b5e7d4; box-shadow: 19px 22px 0 2px #b5e7d433, 35px 4px 0 1px #b5e7d433; }
+.luma-stars { position: absolute; width: 2px; height: 2px; border-radius: 50%; background: #d8fff3; box-shadow: 28px 20px #d8fff3, 70px -8px #d8fff3, 106px 34px #b695ff, 143px 2px #d8fff3, 194px 39px #d8fff3, 239px 8px #b695ff, 276px 48px #d8fff3; opacity: .8; }
+.luma-stars-one { top: 53px; left: 34px; }.luma-stars-two { top: 115px; left: 18px; transform: scale(.7); opacity: .5; }
+.luma-mountain { position: absolute; right: -8%; bottom: 58px; width: 118%; height: 150px; clip-path: polygon(0 100%, 15% 59%, 26% 76%, 42% 28%, 54% 61%, 67% 42%, 78% 72%, 91% 48%, 100% 76%, 100% 100%); }
+.luma-mountain-back { background: linear-gradient(150deg, #30405b, #1d2940); opacity: .8; transform: scale(1.03); }
+.luma-mountain-front { bottom: 32px; height: 128px; background: linear-gradient(150deg, #172337, #0b1320); }
+.luma-water { position: absolute; right: -10%; bottom: -1px; left: -10%; height: 72px; background: linear-gradient(180deg, #132337cc, #0b131f); clip-path: polygon(0 30%, 16% 22%, 31% 35%, 48% 20%, 64% 32%, 81% 18%, 100% 28%, 100% 100%, 0 100%); }
+.luma-water-glow { position: absolute; right: 66px; bottom: 24px; width: 83px; height: 34px; border-radius: 50%; background: #8df4d026; filter: blur(9px); }
+.luma-visual-caption { position: absolute; bottom: 25px; left: 25px; display: flex; align-items: center; gap: 8px; color: #d8e9e5; font: 600 9px/1.35 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .12em; text-transform: uppercase; }
+.luma-visual-caption svg { width: 17px; height: 17px; color: var(--ui-accent); filter: drop-shadow(0 0 8px #8df4d080); }
 .luma-hero-glow { position: absolute; width: 240px; height: 240px; border-radius: 50%; filter: blur(60px); opacity: .28; }
 .luma-hero-glow-one { right: 16%; top: 9%; background: #8df4d0; }
 .luma-hero-glow-two { right: 3%; bottom: -28%; background: #a879ff; }
@@ -110,6 +125,6 @@ onMounted(async () => {
 .luma-section-heading { display: flex; align-items: end; justify-content: space-between; gap: 20px; margin-bottom: 24px; }
 .luma-section-heading h2 { margin-top: 8px; color: #f4f8fc; font-size: clamp(28px, 4vw, 44px); letter-spacing: -.055em; }
 .luma-section-heading > p { max-width: 330px; color: #8290a3; font-size: 13px; line-height: 1.7; text-align: right; }
-@media (max-width: 800px) { .luma-hero { min-height: 520px; } .luma-hero-copy { max-width: 100%; padding: 42px 28px; align-self: start; } .luma-orbit { right: -10%; top: auto; bottom: -16%; width: 320px; transform: none; } .luma-section-heading { align-items: start; flex-direction: column; } .luma-section-heading > p { text-align: left; } }
+@media (max-width: 800px) { .luma-hero { min-height: 520px; } .luma-hero-copy { max-width: 100%; padding: 42px 28px; align-self: start; } .luma-visual { right: -3%; top: auto; bottom: -7%; width: 290px; height: 220px; border-radius: 22px; transform: none; } .luma-moon { top: 29px; right: 55px; width: 62px; height: 62px; } .luma-mountain { bottom: 42px; height: 112px; } .luma-mountain-front { bottom: 24px; height: 98px; } .luma-water { height: 54px; } .luma-visual-caption { bottom: 18px; left: 18px; } .luma-section-heading { align-items: start; flex-direction: column; } .luma-section-heading > p { text-align: left; } }
 @media (max-width: 500px) { .luma-home { padding-inline: 16px; } .luma-hero { border-radius: 24px; } .luma-hero h1 { font-size: 50px; } .luma-trust-strip { justify-content: flex-start; gap: 14px 22px; padding-bottom: 34px; } }
 </style>
