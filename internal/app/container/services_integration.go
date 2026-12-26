@@ -106,7 +106,6 @@ func (c *Container) initIntegrationServices() {
 	c.OrderService.SetCostRateReader(readCostRate)
 	if c.ProductWriteService != nil {
 		c.ProductWriteService.SetProductPolicyResolver(c.ProductMappingService.ProductPolicy)
-		c.ProductWriteService.SetCostRateReader(readCostRate)
 	}
 	c.ProductMappingService.SetCategoryCreator(c.CategoryService)
 	c.ProductMappingService.SetSettings(c.SettingService)

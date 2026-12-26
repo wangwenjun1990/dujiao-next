@@ -79,6 +79,7 @@ func AutoMigrate() error {
 		&gptcarddomain.Card{},
 		&gptcarddomain.Reservation{},
 		&gptcarddomain.ExchangeRate{},
+		&gptcarddomain.RotationCursor{},
 		&coupondomain.Coupon{},
 		&coupondomain.CouponUsage{},
 		&promotiondomain.Promotion{},

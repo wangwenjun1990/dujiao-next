@@ -107,14 +107,14 @@ func (s *Service) SubmitToUpstream(procurementOrderID uint) error {
 		}
 		var valid bool
 		planID, region, currency, valid = gptregion.Plan(item.SKUSnapshot)
-		if !valid || !item.CostPrice.IsPositive() || item.Quantity != 1 || len(localOrder.Items) != 1 {
+		if !valid || item.CostUSDT == nil || !item.CostUSDT.IsPositive() || item.Quantity != 1 || len(localOrder.Items) != 1 {
 			return s.handleSubmitFailure(procOrder, connection, "invalid GPT SKU snapshot", false)
 		}
 		setting, rateErr := s.gptCards.GetExchangeRate()
-		if rateErr != nil || !setting.CNYPerUSDT.IsPositive() {
-			return s.handleSubmitFailure(procOrder, connection, "CNY/USDT exchange rate is not configured", false)
+		if rateErr != nil {
+			return s.handleSubmitFailure(procOrder, connection, "GPT card reserve setting is unavailable", false)
 		}
-		expectedCharge := money.FromDecimal(item.CostPrice.Div(setting.CNYPerUSDT).Round(2))
+		expectedCharge := *item.CostUSDT
 		if !expectedCharge.IsPositive() {
 			return s.handleSubmitFailure(procOrder, connection, "invalid GPT SKU cost", false)
 		}

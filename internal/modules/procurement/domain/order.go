@@ -85,13 +85,14 @@ type LocalOrder struct {
 }
 
 type LocalOrderItem struct {
-	ProductID                uint         `json:"product_id"`
-	SKUID                    uint         `json:"sku_id"`
-	Title                    jsonmap.JSON `json:"title"`
-	SKUSnapshot              jsonmap.JSON `json:"sku_snapshot"`
-	CostPrice                money.Amount `json:"cost_price"`
-	Quantity                 int          `json:"quantity"`
-	TotalPrice               money.Amount `json:"total_price"`
-	FulfillmentType          string       `json:"fulfillment_type"`
-	ManualFormSubmissionJSON jsonmap.JSON `json:"manual_form_submission"`
+	ProductID                uint          `json:"product_id"`
+	SKUID                    uint          `json:"sku_id"`
+	Title                    jsonmap.JSON  `json:"title"`
+	SKUSnapshot              jsonmap.JSON  `json:"sku_snapshot"`
+	CostPrice                money.Amount  `json:"cost_price"`
+	CostUSDT                 *money.Amount `json:"cost_usdt,omitempty"`
+	Quantity                 int           `json:"quantity"`
+	TotalPrice               money.Amount  `json:"total_price"`
+	FulfillmentType          string        `json:"fulfillment_type"`
+	ManualFormSubmissionJSON jsonmap.JSON  `json:"manual_form_submission"`
 }

@@ -108,11 +108,27 @@ func (s *Store) ReserveForOrder(orderID uint, amount, expectedCharge money.Amoun
 		// JSON 数组只存规范化后的地区代码。SQLite、PostgreSQL 均可按完整字符串匹配。
 		regionMatch := `%"` + region + `"%`
 		query := tx.Where("CAST(supported_regions AS TEXT) LIKE ?", regionMatch).Where("deleted_at IS NULL AND enabled = ? AND used_count + reserved_count < max_uses AND balance_usdt >= ROUND(reserved_balance_usdt + ?, 2)", true, amount)
-		if err := query.Order("reserved_count ASC, used_count ASC, sort_order ASC, id ASC").Limit(20).Find(&cards).Error; err != nil {
+		if err := query.Order("id ASC").Find(&cards).Error; err != nil {
 			return err
 		}
+		var cursor domain.RotationCursor
+		cursorErr := tx.Where("region_code = ?", region).First(&cursor).Error
+		if cursorErr != nil && !errors.Is(cursorErr, gorm.ErrRecordNotFound) {
+			return cursorErr
+		}
+		ordered := make([]domain.Card, 0, len(cards))
 		for i := range cards {
-			card := &cards[i]
+			if cursor.LastCardID == 0 || cards[i].ID > cursor.LastCardID {
+				ordered = append(ordered, cards[i])
+			}
+		}
+		for i := range cards {
+			if cursor.LastCardID != 0 && cards[i].ID <= cursor.LastCardID {
+				ordered = append(ordered, cards[i])
+			}
+		}
+		for i := range ordered {
+			card := &ordered[i]
 			updated := tx.Model(&domain.Card{}).Where("CAST(supported_regions AS TEXT) LIKE ?", regionMatch).
 				Where("id = ? AND deleted_at IS NULL AND enabled = ? AND used_count + reserved_count < max_uses AND balance_usdt >= ROUND(reserved_balance_usdt + ?, 2)", card.ID, true, amount).
 				Updates(map[string]any{"reserved_count": gorm.Expr("reserved_count + 1"), "reserved_balance_usdt": gorm.Expr("ROUND(reserved_balance_usdt + ?, 2)", amount)})
@@ -121,6 +137,11 @@ func (s *Store) ReserveForOrder(orderID uint, amount, expectedCharge money.Amoun
 			}
 			if updated.RowsAffected != 1 {
 				continue
+			}
+			cursor.RegionCode = region
+			cursor.LastCardID = card.ID
+			if saveErr := tx.Save(&cursor).Error; saveErr != nil {
+				return saveErr
 			}
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				reservation = domain.Reservation{ProcurementOrderID: orderID}

@@ -53,3 +53,12 @@ type ExchangeRate struct {
 }
 
 func (ExchangeRate) TableName() string { return "gpt_card_exchange_rate" }
+
+// RotationCursor stores the last card selected for one GPT region.
+type RotationCursor struct {
+	RegionCode string    `gorm:"column:region_code;primaryKey;type:varchar(8)"`
+	LastCardID uint      `gorm:"not null;default:0"`
+	UpdatedAt  time.Time `gorm:"index"`
+}
+
+func (RotationCursor) TableName() string { return "gpt_card_rotation_cursors" }

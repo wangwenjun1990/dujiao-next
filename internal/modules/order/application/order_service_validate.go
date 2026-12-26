@@ -624,23 +624,19 @@ func FillOrdersItemsFromChildren(orders []orderdomain.Order) {
 
 // snapshotUSDTCost 在创建订单的事务前固定成本，利润统计直接使用人民币单价。
 func (s *OrderService) snapshotUSDTCost(item *orderdomain.OrderItem, cost *money.Amount) error {
-	if cost == nil || !cost.IsPositive() || s.costRate == nil {
-		return ErrProductPriceInvalid
-	}
-	rate, err := s.costRate()
-	if err != nil {
-		return err
-	}
-	if !rate.IsPositive() {
-		return ErrProductPriceInvalid
-	}
-	cny := cost.Mul(rate).Round(2)
-	if !cny.IsPositive() {
+	if cost == nil || !cost.IsPositive() {
 		return ErrProductPriceInvalid
 	}
 	original := *cost
 	item.CostUSDT = &original
-	item.CostCNYPerUSDT = &rate
-	item.CostPrice = money.FromDecimal(cny)
+	if s.costRate != nil {
+		if rate, err := s.costRate(); err == nil && rate.IsPositive() {
+			cny := cost.Mul(rate).Round(2)
+			if cny.IsPositive() {
+				item.CostCNYPerUSDT = &rate
+				item.CostPrice = money.FromDecimal(cny)
+			}
+		}
+	}
 	return nil
 }

@@ -63,7 +63,7 @@ func MapOrder(order orderdomain.Order) procurementdomain.LocalOrder {
 		result.Items = append(result.Items, procurementdomain.LocalOrderItem{
 			ProductID: item.ProductID, SKUID: item.SKUID,
 			Title: item.TitleJSON, SKUSnapshot: item.SKUSnapshotJSON,
-			CostPrice: item.CostPrice, Quantity: item.Quantity, TotalPrice: item.TotalPrice,
+			CostPrice: item.CostPrice, CostUSDT: item.CostUSDT, Quantity: item.Quantity, TotalPrice: item.TotalPrice,
 			FulfillmentType: item.FulfillmentType, ManualFormSubmissionJSON: item.ManualFormSubmissionJSON,
 		})
 	}

@@ -292,7 +292,7 @@ func normalizeGPTSKUs(rows []normalizedProductSKU) (decimal.Decimal, error) {
 		row := &rows[i]
 		plan, region, currency, ok := gptregion.Plan(row.SpecValuesJSON)
 		key := [2]string{plan, region}
-		if !ok || seen[key] || !row.CostPriceAmount.IsPositive() {
+		if !ok || seen[key] || row.CostUSDT == nil || !row.CostUSDT.IsPositive() {
 			return decimal.Zero, productcontract.ErrProductSKUInvalid
 		}
 		seen[key] = true
@@ -305,7 +305,9 @@ func normalizeGPTSKUs(rows []normalizedProductSKU) (decimal.Decimal, error) {
 	if first == nil {
 		return decimal.Zero, productcontract.ErrProductSKUInvalid
 	}
-	return first.CostPriceAmount.Decimal, nil
+	// GPT 商品的官方成本以 USDT 为准。商品级人民币成本字段不参与
+	// GPT 下单和信用卡预占，因此不再要求通过人民币汇率回填它。
+	return decimal.Zero, nil
 }
 
 // minActiveCostPrice 从已标准化的 SKU 列表中取最低活跃 SKU 的成本价
@@ -496,7 +498,6 @@ func derefStock(value *int) int {
 
 // applySKUCosts 在写事务前按同一汇率折算整批规格。
 func (s *WriteService) applySKUCosts(inputs []ProductSKUInput, isGPT bool) error {
-	var rate decimal.Decimal
 	for i := range inputs {
 		input := &inputs[i]
 		if !isGPT {
@@ -512,20 +513,6 @@ func (s *WriteService) applySKUCosts(inputs []ProductSKUInput, isGPT bool) error
 		if !cost.IsPositive() || !cost.Equal(cost.Round(2)) {
 			return productcontract.ErrProductPriceInvalid
 		}
-		if rate.IsZero() {
-			if s.costRate == nil {
-				return productcontract.ErrProductPriceInvalid
-			}
-			var err error
-			rate, err = s.costRate()
-			if err != nil {
-				return err
-			}
-			if !rate.IsPositive() {
-				return productcontract.ErrProductPriceInvalid
-			}
-		}
-		input.CostPriceAmount = cost.Mul(rate).Round(2)
 	}
 	return nil
 }
