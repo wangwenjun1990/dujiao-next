@@ -157,9 +157,6 @@ func (s *Service) UpsertItem(input UpsertItemInput) error {
 	if err != nil {
 		return err
 	}
-	if policy.IsGPT && input.Quantity != 1 {
-		return contract.ErrInvalidItem
-	}
 	useLocalStock := productdomain.UsesLocalSKUStock(fulfillmentType, policy.LocalCatalog)
 	if policy.LocalCatalog {
 		fulfillmentType = constants.FulfillmentTypeManual

@@ -245,7 +245,7 @@
             </div>
 
             <!-- Quantity -->
-            <div v-if="!product?.is_gpt_api" class="mb-4 flex items-center gap-3">
+            <div class="mb-4 flex items-center gap-3">
               <span class="text-xs font-medium text-muted-foreground">{{ t('quickBuy.quantity') }}</span>
               <div class="flex items-center rounded-lg border overflow-hidden">
                 <button
@@ -304,6 +304,7 @@
             </div>
             <div v-else class="flex gap-3">
               <Button
+                v-if="!product?.is_gpt_api"
                 variant="secondary"
                 :disabled="!canPurchase"
                 class="flex-1 py-3 h-auto min-h-[44px] rounded-xl text-sm font-semibold gap-1.5"

@@ -591,7 +591,7 @@ export function useCheckout() {
 
   const gptProduct = ref<any>(null)
   const gptSingleOnly = computed(() => cartItems.value.some(item => item.isGPTAPI)
-    && (cartItems.value.length !== 1 || cartItems.value[0]?.quantity !== 1))
+    && cartItems.value.length !== 1)
   const gptOptions = computed(() => {
     const current = cartItems.value[0]
     if (!current?.isGPTAPI || cartItems.value.length !== 1 || current.productId !== gptProduct.value?.id) return []
@@ -617,7 +617,7 @@ export function useCheckout() {
     orderPaymentChannels.value = []
     previewError.value = ''
     error.value = ''
-    const patch = { ...skuCartSnapshot(item, gptProduct.value, sku), skuId: id, quantity: 1 }
+    const patch = { ...skuCartSnapshot(item, gptProduct.value, sku), skuId: id, quantity: item.quantity }
     if (isBuyNowMode.value) buyNowStore.setItem({ ...item, ...patch })
     else cartStore.patchItem(item.productId, item.skuId, patch)
   }

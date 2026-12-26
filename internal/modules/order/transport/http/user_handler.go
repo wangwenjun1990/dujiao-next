@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"sort"
 	"strings"
 
 	"github.com/dujiao-next/internal/crypto"
@@ -16,6 +17,7 @@ import (
 	"github.com/dujiao-next/internal/logger"
 	orderpresenter "github.com/dujiao-next/internal/modules/order/transport/presenter"
 	procurementcontract "github.com/dujiao-next/internal/modules/procurement/contract"
+	procurementdomain "github.com/dujiao-next/internal/modules/procurement/domain"
 	reseller "github.com/dujiao-next/internal/modules/reseller/contract"
 	"github.com/dujiao-next/internal/platform/http/ginutil"
 	"github.com/dujiao-next/internal/platform/http/response"
@@ -76,10 +78,7 @@ func (h *GPTSessionHandler) submit(c *gin.Context, order *orderdomain.Order, err
 		ginutil.RespondError(c, response.CodeBadRequest, "error.order_status_invalid", nil)
 		return
 	}
-	var procID uint
-	var procLocalOrderID uint
-	var procStatus string
-	procurementCount := 0
+	var gptProcs []procurementdomain.Order
 	localOrderNos := make([]string, 0, len(order.Children)+1)
 	localOrderNos = append(localOrderNos, order.OrderNo)
 	for i := range order.Children {
@@ -91,16 +90,36 @@ func (h *GPTSessionHandler) submit(c *gin.Context, order *orderdomain.Order, err
 			!strings.EqualFold(strings.TrimSpace(proc.Connection.Protocol), constants.ConnectionProtocolGPTAPI) {
 			continue
 		}
-		procurementCount++
-		procID = proc.ID
-		procLocalOrderID = proc.LocalOrderID
-		procStatus = proc.Status
+		gptProcs = append(gptProcs, *proc)
 	}
-	if procurementCount != 1 || procID == 0 || procLocalOrderID == 0 {
+	if len(gptProcs) == 0 {
 		ginutil.RespondError(c, response.CodeBadRequest, "error.gpt_session_unsupported", nil)
 		return
 	}
-	if procStatus != constants.ProcurementStatusPending {
+	sort.SliceStable(gptProcs, func(i, j int) bool {
+		return gptProcs[i].LocalOrderID < gptProcs[j].LocalOrderID
+	})
+	var current *procurementdomain.Order
+	for i := range gptProcs {
+		proc := &gptProcs[i]
+		if proc.Status == constants.ProcurementStatusFulfilled || proc.Status == constants.ProcurementStatusCompleted {
+			continue
+		}
+		if i > 0 {
+			previous := gptProcs[i-1].Status
+			if previous != constants.ProcurementStatusFulfilled && previous != constants.ProcurementStatusCompleted {
+				ginutil.RespondError(c, response.CodeBadRequest, "error.order_status_invalid", nil)
+				return
+			}
+		}
+		current = proc
+		break
+	}
+	if current == nil {
+		response.Success(c, gin.H{"submitted": true, "completed": true})
+		return
+	}
+	if current.LocalOrderID == 0 || (current.Status != constants.ProcurementStatusPending && current.Status != constants.ProcurementStatusFailed) {
 		ginutil.RespondError(c, response.CodeBadRequest, "error.order_status_invalid", nil)
 		return
 	}
@@ -134,7 +153,13 @@ func (h *GPTSessionHandler) submit(c *gin.Context, order *orderdomain.Order, err
 		}
 	}
 	submission := jsonmap.JSON{"session_cipher": ciphertext, "proxy_cipher": proxyCipher}
-	claimed, claimErr := h.orders.ClaimGPTSessionSubmission(procLocalOrderID, submission)
+	var claimed bool
+	var claimErr error
+	if current.Status == constants.ProcurementStatusPending {
+		claimed, claimErr = h.orders.ClaimGPTSessionSubmission(current.LocalOrderID, submission)
+	} else {
+		claimed, claimErr = h.orders.ReplaceGPTSessionSubmission(current.LocalOrderID, submission)
+	}
 	if claimErr != nil {
 		ginutil.RespondError(c, response.CodeInternal, "error.internal", claimErr)
 		return
@@ -143,11 +168,11 @@ func (h *GPTSessionHandler) submit(c *gin.Context, order *orderdomain.Order, err
 		response.Success(c, gin.H{"submitted": true, "already_submitted": true})
 		return
 	}
-	if err := h.procurement.SubmitToUpstream(procID); err != nil && !errors.Is(err, procurementcontract.ErrStatusInvalid) {
+	if err := h.procurement.SubmitToUpstream(current.ID); err != nil && !errors.Is(err, procurementcontract.ErrStatusInvalid) {
 		ginutil.RespondError(c, response.CodeInternal, "error.gpt_session_submit_failed", err)
 		return
 	}
-	latest, latestErr := h.procurement.GetByID(procID)
+	latest, latestErr := h.procurement.GetByID(current.ID)
 	if latestErr != nil || latest == nil || latest.Status != constants.ProcurementStatusAccepted {
 		if latestErr != nil {
 			ginutil.RespondError(c, response.CodeInternal, "error.gpt_session_submit_failed", latestErr)
@@ -157,7 +182,7 @@ func (h *GPTSessionHandler) submit(c *gin.Context, order *orderdomain.Order, err
 				status = latest.Status
 			}
 			ginutil.RequestLog(c).Errorw("gpt_session_upstream_not_accepted",
-				"procurement_order_id", procID,
+				"procurement_order_id", current.ID,
 				"status", status,
 			)
 			ginutil.RespondError(c, response.CodeInternal, "error.gpt_session_submit_failed", nil)

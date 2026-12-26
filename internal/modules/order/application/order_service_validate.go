@@ -237,10 +237,6 @@ func (s *OrderService) buildOrderResult(input orderCreateParams) (*orderBuildRes
 				return nil, err
 			}
 		}
-		if policy.IsGPT && item.Quantity != 1 {
-			logger.Warnw("gpt_api_quantity_rejected", "product_id", product.ID, "sku_id", sku.ID, "quantity", item.Quantity)
-			return nil, ErrInvalidOrderItem
-		}
 		var planID, regionCode, currencyCode string
 		if policy.IsGPT {
 			if len(mergedItems) != 1 {

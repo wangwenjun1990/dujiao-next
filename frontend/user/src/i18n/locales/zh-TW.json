@@ -1722,7 +1722,9 @@
     "submittedHint": "本訂單已提交開通申請，無法重複提交。請查看訂單狀態，如開通失敗請聯絡客服。",
     "invalid": "Session 必須是有效的 JSON 物件。",
     "failed": "提交失敗，請檢查內容後重試。",
-    "failedOnce": "暫時無法確認提交結果，請重新整理訂單查看狀態或聯絡客服。"
+    "failedOnce": "暫時無法確認提交結果，請重新整理訂單查看狀態或聯絡客服。",
+    "progress": "已完成 {completed} / {total} 個帳號",
+    "waiting": "目前帳號正在開通，完成後才能提交下一個帳號。"
   },
   "orderDetail": {
     "title": "訂單詳情",

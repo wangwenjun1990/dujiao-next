@@ -1722,7 +1722,9 @@
     "submittedHint": "An activation request has already been submitted for this order. Check the order status and contact support if activation failed.",
     "invalid": "Session must be a valid JSON object.",
     "failed": "Submission failed. Check the input and try again.",
-    "failedOnce": "We couldn't confirm the submission. Refresh the order to check its status or contact support."
+    "failedOnce": "We couldn't confirm the submission. Refresh the order to check its status or contact support.",
+    "progress": "{completed} / {total} accounts completed",
+    "waiting": "The current account is being activated. Submit the next account after it is complete."
   },
   "orderDetail": {
     "title": "Order Detail",

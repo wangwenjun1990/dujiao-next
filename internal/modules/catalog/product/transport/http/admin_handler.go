@@ -661,9 +661,6 @@ func (h *AdminProductHandler) applyUpstreamDisplayTypes(products []productdomain
 			// GPT 商品的库存由本地 SKU 管理，后台编辑页不能被上游缺货覆盖。
 			p.IsGPTAPI = strings.EqualFold(strings.TrimSpace(mp.Connection.Protocol), constants.ConnectionProtocolGPTAPI)
 			p.FulfillmentType = constants.FulfillmentTypeManual
-			if p.IsGPTAPI {
-				p.MaxPurchaseQuantity = 1
-			}
 			p.ManualStockTotal = productdomain.ActiveSKUStock(p.SKUs)
 			continue
 		}

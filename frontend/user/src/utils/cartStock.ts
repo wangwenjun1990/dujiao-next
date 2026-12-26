@@ -35,7 +35,7 @@ const normalizeOptionalLimitNumber = (value: unknown) => {
 
 // cartItemPurchaseLimit 返回购物车项的单次最大购买上限（无限制时返回 null）。
 export const cartItemPurchaseLimit = (item: Pick<CartItem, 'maxPurchaseQuantity' | 'isGPTAPI'>) => {
-  return item.isGPTAPI === true ? 1 : normalizeOptionalLimitNumber(item.maxPurchaseQuantity) ?? null
+  return normalizeOptionalLimitNumber(item.maxPurchaseQuantity) ?? null
 }
 
 // cartItemPurchaseMin 返回购物车项的单次最小购买下限（默认 1）。

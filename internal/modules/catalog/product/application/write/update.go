@@ -113,13 +113,6 @@ func (s *WriteService) Update(id string, input CreateProductInput) (*productdoma
 		if err != nil {
 			return nil, err
 		}
-		if policy.IsGPT {
-			// GPT 每次采购只对应一个套餐，起购量不能超过单次限购量。
-			if product.MinPurchaseQuantity > 1 {
-				return nil, productcontract.ErrProductPurchaseLimitInvalid
-			}
-			product.MaxPurchaseQuantity = 1
-		}
 	}
 	if fulfillmentType == constants.FulfillmentTypeManual {
 		normalizedSchemaJSON, err := manualform.NormalizeSchema(jsonmap.JSON(input.ManualFormSchemaJSON))

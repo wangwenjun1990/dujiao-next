@@ -1670,7 +1670,9 @@
     "submittedHint": "本订单已提交开通申请，无法重复提交。请查看订单状态，如开通失败请联系客服。",
     "invalid": "Session 必须是有效的 JSON 对象。",
     "failed": "提交失败，请检查内容后重试。",
-    "failedOnce": "暂时无法确认提交结果，请刷新订单查看状态或联系客服。"
+    "failedOnce": "暂时无法确认提交结果，请刷新订单查看状态或联系客服。",
+    "progress": "已完成 {completed} / {total} 个账号",
+    "waiting": "当前账号正在开通，完成后才能提交下一个账号。"
   },
   "orderDetail": {
     "title": "订单详情",

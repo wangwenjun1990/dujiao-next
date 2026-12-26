@@ -826,6 +826,32 @@ func (r *Store) ClaimGPTSessionSubmission(orderID uint, submission jsonmap.JSON)
 	return claimed && err == nil, err
 }
 
+// ReplaceGPTSessionSubmission replaces a previously submitted GPT session after
+// the corresponding procurement task has failed.
+func (r *Store) ReplaceGPTSessionSubmission(orderID uint, submission jsonmap.JSON) (bool, error) {
+	if orderID == 0 {
+		return false, errors.New("invalid order id")
+	}
+	updated := false
+	err := r.db.Transaction(func(tx *gorm.DB) error {
+		var item orderdomain.OrderItem
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("order_id = ? AND deleted_at IS NULL", orderID).
+			Order("id ASC").First(&item).Error; err != nil {
+			return err
+		}
+		result := tx.Model(&orderdomain.OrderItem{}).
+			Where("id = ? AND deleted_at IS NULL", item.ID).
+			Update("ManualFormSubmissionJSON", submission)
+		if result.Error != nil {
+			return result.Error
+		}
+		updated = result.RowsAffected == 1
+		return nil
+	})
+	return updated, err
+}
+
 // UpdateChildrenStatus 把所有非目标状态的子订单批量更新为 targetStatus,返回受影响行数。
 // targetStatus 为空字符串时直接返回 (0, nil) 不做任何更新。
 func (r *Store) UpdateChildrenStatus(parentID uint, targetStatus string, now time.Time) (int64, error) {

@@ -55,6 +55,7 @@ type Store interface {
 	UpdateFields(id uint, updates map[string]interface{}) error
 	// ClaimGPTSessionSubmission atomically records the first GPT session submission for an order item.
 	ClaimGPTSessionSubmission(orderID uint, submission jsonmap.JSON) (bool, error)
+	ReplaceGPTSessionSubmission(orderID uint, submission jsonmap.JSON) (bool, error)
 	UpdateChildrenStatus(parentID uint, targetStatus string, now time.Time) (int64, error)
 	UpdateFieldsWhereWalletPaid(id uint, updates map[string]interface{}) (int64, error)
 	GetByIDForUpdate(id uint) (*orderdomain.Order, error)

@@ -594,7 +594,6 @@ func (h *Handler) applyUpstreamMappings(products []productdomain.Product) map[ui
 			// GPT API does not expose inventory. Keep the local SKU inventory and
 			// expose the product as manual stock to downstream channel clients.
 			p.ManualStockTotal = productdomain.ActiveSKUStock(p.SKUs)
-			p.MaxPurchaseQuantity = 1
 			continue
 		}
 		if err != nil {

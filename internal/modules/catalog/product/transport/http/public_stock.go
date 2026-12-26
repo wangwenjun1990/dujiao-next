@@ -120,7 +120,6 @@ func (h *PublicHandler) decorateUpstreamStock(product *productdomain.Product, it
 		item.Product.FulfillmentType = constants.FulfillmentTypeManual
 		if item.Product.IsGPTAPI {
 			item.Product.ManualFormSchemaJSON = map[string]interface{}{"post_payment": true, "gpt_api": true, "fields": []interface{}{}}
-			item.Product.MaxPurchaseQuantity = 1
 		}
 		item.ManualStockAvailable = productdomain.ActiveSKUStock(item.Product.SKUs)
 		item.StockStatus = domaincatalog.StorefrontStockPolicy().Status(int64(item.ManualStockAvailable))

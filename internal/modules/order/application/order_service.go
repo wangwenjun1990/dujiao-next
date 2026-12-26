@@ -564,91 +564,121 @@ func (s *OrderService) createOrder(input orderCreateParams) (*orderdomain.Order,
 			return err
 		}
 
+		childSequence := 0
 		for idx := range result.Plans {
-			plan := result.Plans[idx]
-			childProfit := decimal.Zero
-			if pricingCtx != nil && idx < len(pricingCtx.Items) && pricingCtx.ProfitEligible {
-				childProfit = pricingCtx.Items[idx].ProfitAmount
+			basePlan := result.Plans[idx]
+			plan := basePlan
+			repeat := 1
+			if _, isGPT := plan.Item.SKUSnapshotJSON["plan_id"].(string); isGPT && plan.Item.Quantity > 1 {
+				repeat = plan.Item.Quantity
 			}
-			childOrder := &orderdomain.Order{
-				OrderNo:                 buildChildOrderNo(order.OrderNo, idx+1),
-				ParentID:                &order.ID,
-				UserID:                  order.UserID,
-				GuestEmail:              order.GuestEmail,
-				GuestPassword:           input.GuestPassword,
-				GuestLocale:             order.GuestLocale,
-				Status:                  constants.OrderStatusPendingPayment,
-				Currency:                plan.Currency,
-				OriginalAmount:          money.FromDecimal(plan.TotalAmount),
-				MemberDiscountAmount:    money.FromDecimal(plan.MemberDiscount),
-				DiscountAmount:          money.FromDecimal(plan.CouponDiscount),
-				PromotionDiscountAmount: money.FromDecimal(plan.PromotionDiscount),
-				WholesaleDiscountAmount: money.FromDecimal(plan.WholesaleDiscount),
-				TotalAmount:             money.FromDecimal(normalizeOrderAmount(plan.TotalAmount.Sub(plan.CouponDiscount))),
-				WalletPaidAmount:        money.FromDecimal(decimal.Zero),
-				OnlinePaidAmount:        money.FromDecimal(normalizeOrderAmount(plan.TotalAmount.Sub(plan.CouponDiscount))),
-				RefundedAmount:          money.FromDecimal(decimal.Zero),
-				CouponID:                nil,
-				PromotionID:             plan.Item.PromotionID,
-				AffiliateProfileID:      affiliateProfileID,
-				AffiliateCode:           affiliateCode,
-				ExpiresAt:               &expiresAt,
-				ClientIP:                order.ClientIP,
-				RiskIP:                  order.RiskIP,
-				CreatedAt:               now,
-				UpdatedAt:               now,
-			}
-			if pricingCtx != nil {
-				resellerID := pricingCtx.ResellerID
-				childOrder.ResellerID = &resellerID
-				childOrder.ResellerDomain = pricingCtx.Domain
-				childOrder.ResellerProfitAmount = money.FromDecimal(childProfit)
-			}
-			if result.AppliedCoupon != nil && plan.CouponDiscount.GreaterThan(decimal.Zero) {
-				childOrder.CouponID = &result.AppliedCoupon.ID
-			}
-			items := []orderdomain.OrderItem{plan.Item}
-			if err := orderStore.Create(childOrder, items); err != nil {
-				return err
-			}
-			if len(items) > 0 {
-				result.Plans[idx].Item = items[0]
-				plan.Item = items[0]
+			for unit := 0; unit < repeat; unit++ {
+				plan = basePlan
+				childSequence++
+				if repeat > 1 {
+					unitPlanTotal := plan.TotalAmount.Div(decimal.NewFromInt(int64(repeat)))
+					unitOriginalTotal := plan.Item.OriginalTotalPrice.Div(decimal.NewFromInt(int64(repeat)))
+					unitCoupon := plan.CouponDiscount.Div(decimal.NewFromInt(int64(repeat)))
+					unitPromotion := plan.PromotionDiscount.Div(decimal.NewFromInt(int64(repeat)))
+					unitWholesale := plan.WholesaleDiscount.Div(decimal.NewFromInt(int64(repeat)))
+					unitMember := plan.MemberDiscount.Div(decimal.NewFromInt(int64(repeat)))
+					plan.Item.Quantity = 1
+					plan.Item.TotalPrice = money.FromDecimal(unitPlanTotal)
+					plan.Item.OriginalTotalPrice = money.FromDecimal(unitOriginalTotal)
+					plan.Item.CouponDiscount = money.FromDecimal(unitCoupon)
+					plan.Item.PromotionDiscount = money.FromDecimal(unitPromotion)
+					plan.Item.WholesaleDiscount = money.FromDecimal(unitWholesale)
+					plan.Item.MemberDiscount = money.FromDecimal(unitMember)
+					plan.TotalAmount = unitPlanTotal
+					plan.CouponDiscount = unitCoupon
+					plan.PromotionDiscount = unitPromotion
+					plan.WholesaleDiscount = unitWholesale
+					plan.MemberDiscount = unitMember
+				}
+				childProfit := decimal.Zero
+				if pricingCtx != nil && idx < len(pricingCtx.Items) && pricingCtx.ProfitEligible {
+					childProfit = pricingCtx.Items[idx].ProfitAmount
+				}
+				childOrder := &orderdomain.Order{
+					OrderNo:                 buildChildOrderNo(order.OrderNo, childSequence),
+					ParentID:                &order.ID,
+					UserID:                  order.UserID,
+					GuestEmail:              order.GuestEmail,
+					GuestPassword:           input.GuestPassword,
+					GuestLocale:             order.GuestLocale,
+					Status:                  constants.OrderStatusPendingPayment,
+					Currency:                plan.Currency,
+					OriginalAmount:          money.FromDecimal(plan.TotalAmount),
+					MemberDiscountAmount:    money.FromDecimal(plan.MemberDiscount),
+					DiscountAmount:          money.FromDecimal(plan.CouponDiscount),
+					PromotionDiscountAmount: money.FromDecimal(plan.PromotionDiscount),
+					WholesaleDiscountAmount: money.FromDecimal(plan.WholesaleDiscount),
+					TotalAmount:             money.FromDecimal(normalizeOrderAmount(plan.TotalAmount.Sub(plan.CouponDiscount))),
+					WalletPaidAmount:        money.FromDecimal(decimal.Zero),
+					OnlinePaidAmount:        money.FromDecimal(normalizeOrderAmount(plan.TotalAmount.Sub(plan.CouponDiscount))),
+					RefundedAmount:          money.FromDecimal(decimal.Zero),
+					CouponID:                nil,
+					PromotionID:             plan.Item.PromotionID,
+					AffiliateProfileID:      affiliateProfileID,
+					AffiliateCode:           affiliateCode,
+					ExpiresAt:               &expiresAt,
+					ClientIP:                order.ClientIP,
+					RiskIP:                  order.RiskIP,
+					CreatedAt:               now,
+					UpdatedAt:               now,
+				}
 				if pricingCtx != nil {
-					pricingCtx.BindCreatedOrderItem(idx, childOrder.ID, items[0].ID)
+					resellerID := pricingCtx.ResellerID
+					childOrder.ResellerID = &resellerID
+					childOrder.ResellerDomain = pricingCtx.Domain
+					childOrder.ResellerProfitAmount = money.FromDecimal(childProfit)
 				}
-			}
+				if result.AppliedCoupon != nil && plan.CouponDiscount.GreaterThan(decimal.Zero) {
+					childOrder.CouponID = &result.AppliedCoupon.ID
+				}
+				items := []orderdomain.OrderItem{plan.Item}
+				if err := orderStore.Create(childOrder, items); err != nil {
+					return err
+				}
+				if len(items) > 0 {
+					result.Plans[idx].Item = items[0]
+					plan.Item = items[0]
+					if pricingCtx != nil {
+						pricingCtx.BindCreatedOrderItem(idx, childOrder.ID, items[0].ID)
+					}
+				}
 
-			if strings.TrimSpace(plan.Item.FulfillmentType) == constants.FulfillmentTypeAuto {
-				secretRepo := tx.CardSecrets()
-				rows, err := secretRepo.ListAvailableByProductForUpdate(plan.Item.ProductID, plan.Item.SKUID, plan.Item.Quantity)
-				if err != nil {
-					return err
+				if strings.TrimSpace(plan.Item.FulfillmentType) == constants.FulfillmentTypeAuto {
+					secretRepo := tx.CardSecrets()
+					rows, err := secretRepo.ListAvailableByProductForUpdate(plan.Item.ProductID, plan.Item.SKUID, plan.Item.Quantity)
+					if err != nil {
+						return err
+					}
+					if len(rows) < plan.Item.Quantity {
+						return ErrCardSecretInsufficient
+					}
+					ids := make([]uint, 0, len(rows))
+					for _, row := range rows {
+						ids = append(ids, row.ID)
+					}
+					affected, err := secretRepo.Reserve(ids, childOrder.ID, now)
+					if err != nil {
+						return err
+					}
+					if int(affected) != len(ids) {
+						return ErrCardSecretInsufficient
+					}
 				}
-				if len(rows) < plan.Item.Quantity {
-					return ErrCardSecretInsufficient
-				}
-				ids := make([]uint, 0, len(rows))
-				for _, row := range rows {
-					ids = append(ids, row.ID)
-				}
-				affected, err := secretRepo.Reserve(ids, childOrder.ID, now)
-				if err != nil {
-					return err
-				}
-				if int(affected) != len(ids) {
-					return ErrCardSecretInsufficient
-				}
-			}
-			if usesLocalSKUStock(plan.Item) &&
-				plan.SKU != nil &&
-				productdomain.ShouldEnforceManualSKUStock(plan.Product, plan.SKU) {
-				affected, err := productSKURepo.ReserveManualStock(plan.Item.SKUID, plan.Item.Quantity)
-				if err != nil {
-					return err
-				}
-				if affected == 0 {
-					return ErrManualStockInsufficient
+				if usesLocalSKUStock(plan.Item) &&
+					plan.SKU != nil &&
+					productdomain.ShouldEnforceManualSKUStock(plan.Product, plan.SKU) {
+					affected, err := productSKURepo.ReserveManualStock(plan.Item.SKUID, plan.Item.Quantity)
+					if err != nil {
+						return err
+					}
+					if affected == 0 {
+						return ErrManualStockInsufficient
+					}
 				}
 			}
 		}

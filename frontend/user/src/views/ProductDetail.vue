@@ -135,7 +135,7 @@
               <p v-if="requiresSKUSelection" class="mt-2 text-xs text-amber-500">{{ t('productDetail.skuRequired') }}</p>
             </div>
 
-            <div v-if="!product?.is_gpt_api" class="mt-6 flex items-center justify-between gap-4">
+            <div class="mt-6 flex items-center justify-between gap-4">
               <h2 class="text-[13px] font-semibold text-muted-foreground">{{ t('productDetail.quantity') }}</h2>
               <div class="flex items-center rounded-full bg-secondary p-1">
                 <button
@@ -178,8 +178,8 @@
               <Button v-if="requiresLogin" :class="[inkButton, 'w-full']" @click="goLogin">
                 {{ t('productDetail.loginToBuy') }}
               </Button>
-              <div v-else class="grid grid-cols-2 gap-3">
-                <Button variant="secondary" class="h-12 rounded-full font-semibold" :disabled="!canPurchase" @click="addToCart">
+              <div v-else :class="product?.is_gpt_api ? 'grid grid-cols-1 gap-3' : 'grid grid-cols-2 gap-3'">
+                <Button v-if="!product?.is_gpt_api" variant="secondary" class="h-12 rounded-full font-semibold" :disabled="!canPurchase" @click="addToCart">
                   <ShoppingCart />
                   {{ t('productDetail.addToCart') }}
                 </Button>

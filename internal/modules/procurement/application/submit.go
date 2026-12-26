@@ -107,7 +107,7 @@ func (s *Service) SubmitToUpstream(procurementOrderID uint) error {
 		}
 		var valid bool
 		planID, region, currency, valid = gptregion.Plan(item.SKUSnapshot)
-		if !valid || item.CostUSDT == nil || !item.CostUSDT.IsPositive() || item.Quantity != 1 || len(localOrder.Items) != 1 {
+		if !valid || item.CostUSDT == nil || !item.CostUSDT.IsPositive() || item.Quantity <= 0 || len(localOrder.Items) != 1 {
 			return s.handleSubmitFailure(procOrder, connection, "invalid GPT SKU snapshot", false)
 		}
 		setting, rateErr := s.gptCards.GetExchangeRate()
