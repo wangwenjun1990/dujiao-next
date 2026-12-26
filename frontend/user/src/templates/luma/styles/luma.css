@@ -1,56 +1,164 @@
-.luma-scope,
+.nest-scope.luma-scope,
 body.luma-tokens {
-  --ui-bg-page: #0d1117;
-  --ui-bg-elevated: #151b24;
-  --ui-bg-soft: #1b2430;
-  --ui-bg-muted: #253142;
-  --ui-bg-overlay: #151b24ed;
-  --ui-bg-overlay-strong: #151b24f5;
-  --ui-text-primary: #f3f6fb;
-  --ui-text-secondary: #aab7c8;
-  --ui-text-muted: #718095;
-  --ui-text-on-accent: #0d1117;
-  --ui-border: #2a3646;
-  --ui-border-strong: #3b4c62;
-  --ui-accent: #8df4d0;
-  --ui-accent-hover: #b2ffe3;
-  --ui-accent-soft: #8df4d018;
-  --ui-focus-ring: #8df4d060;
-  --ui-price-primary: #8df4d0;
-  --ui-price-promotion: #ff9b8a;
-  --ui-price-original: #8090a4;
-  --ui-shadow-1: 0 8px 28px #00000018;
-  --ui-shadow-2: 0 18px 60px #0000002d;
-  --ui-shadow-3: 0 28px 90px #00000052;
-  --nest-hero-bg: #17202d;
-  --nest-grid: #8df4d014;
+  --ui-bg-page: #edf1fb;
+  --ui-bg-elevated: #fafbff;
+  --ui-bg-soft: #edf0fc;
+  --ui-bg-muted: #e2e8f7;
+  --ui-bg-overlay: #fbfcffed;
+  --ui-bg-overlay-strong: #fbfcfff7;
+  --ui-text-primary: #171f3e;
+  --ui-text-secondary: #465373;
+  --ui-text-muted: #606c8b;
+  --ui-text-on-accent: #fff;
+  --ui-border: #586cad20;
+  --ui-border-strong: #586cad46;
+  --ui-accent: #5059c7;
+  --ui-accent-hover: #3944b2;
+  --ui-accent-soft: #e5e8ff;
+  --ui-focus-ring: #798cf24a;
+  --ui-price-primary: #3741ac;
+  --ui-price-promotion: #b53b51;
+  --ui-price-original: #697491;
+  --ui-shadow-1: 0 4px 18px #4054950b, 0 1px 4px #40549506;
+  --ui-shadow-2: 0 10px 32px #314c9b1a;
+  --ui-shadow-3: 0 20px 80px #314c9b26;
   color: var(--ui-text-primary);
-  background: #0d1117;
+  background: var(--ui-bg-page);
 }
 
-.luma-scope > nav {
-  --ui-bg-elevated: #101720;
-  --ui-bg-soft: #ffffff12;
-  --ui-text-primary: #f3f6fb;
-  --ui-text-secondary: #c1ccda;
-  --ui-text-muted: #9aa8ba;
-  --ui-border: #ffffff12;
-  background: #101720d9;
-  box-shadow: 0 14px 40px #00000026;
+.dark .nest-scope.luma-scope,
+.dark body.luma-tokens {
+  --ui-bg-page: #0b1020;
+  --ui-bg-elevated: #151c31;
+  --ui-bg-soft: #202a46;
+  --ui-bg-muted: #2b3555;
+  --ui-bg-overlay: #151c31ed;
+  --ui-bg-overlay-strong: #151c31f7;
+  --ui-text-primary: #f2f5ff;
+  --ui-text-secondary: #bdc8e3;
+  --ui-text-muted: #9aa9ca;
+  --ui-text-on-accent: #111936;
+  --ui-border: #afc2ff1a;
+  --ui-border-strong: #afc2ff4d;
+  --ui-accent: #b6c3ff;
+  --ui-accent-hover: #d3dbff;
+  --ui-accent-soft: #2b375d;
+  --ui-price-primary: #c5ceff;
+  --ui-price-promotion: #ffa68d;
+  --ui-price-original: #a0acc8;
+  --ui-shadow-1: 0 6px 22px #0207141c;
+  --ui-shadow-2: 0 12px 36px #02071455;
+  --ui-shadow-3: 0 20px 80px #02071488;
 }
 
+.nest-scope.luma-scope {
+  background: radial-gradient(ellipse 84% 575px at 55% 440px, var(--ui-accent-soft), transparent), var(--ui-bg-page);
+}
+
+.nest-scope.luma-scope > nav {
+  --ui-bg-elevated: #101932;
+  --ui-bg-soft: #c4cbff17;
+  --ui-text-primary: #eff4ff;
+  --ui-text-secondary: #c7d1ef;
+  --ui-text-muted: #bdc8e7;
+  --ui-border: #a6b6ee17;
+  --ui-accent: #bfcdff;
+  background: #0c132af5;
+  box-shadow: 0 2px 16px #29397006;
+}
 .luma-scope > nav .container { max-width: 1320px; }
+.luma-scope > nav .theme-wordmark {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
 .luma-scope > nav .theme-wordmark-text { font-size: 18px; letter-spacing: -.03em; }
-.luma-scope > footer { background: #101720; border-color: #ffffff12; }
-.luma-scope .nest-panel { border-color: #ffffff12; background: #151b24; box-shadow: var(--ui-shadow-1); }
-.luma-scope .nest-button { border-radius: 999px; box-shadow: 0 8px 22px #8df4d01f; }
-.luma-scope .nest-button:hover { transform: translateY(-1px); }
+.luma-scope > nav .theme-wordmark:not(:has(img)) .theme-wordmark-text {
+  color: var(--ui-accent);
+}
+.luma-scope > nav a[aria-current="page"] { --ui-text-primary: var(--ui-accent); }
+.luma-scope > footer { background: transparent; border-color: var(--ui-border); }
 
+.luma-scope .luma-home .luma-hero {
+  position: relative;
+  isolation: isolate;
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+/* 将星空延伸到导航下方，首屏原有尺寸和内容位置由 Home.vue 管理。 */
+.luma-scope > main:has(.luma-home) { overflow-x: clip; }
+.luma-scope .luma-hero::after {
+  content: '';
+  position: absolute;
+  z-index: -2;
+  inset: -100px -50vw 0;
+  background: radial-gradient(ellipse 44% 94% at 38% 86%, #263263, transparent 75%), #0c132a;
+  pointer-events: none;
+}
+.luma-scope .luma-hero::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  background: url('../assets/dawn.webp') 60% bottom / cover no-repeat;
+  pointer-events: none;
+  inset: 17% -8% 0 21%;
+  mask-image: linear-gradient(to right, transparent, black 45%, black 81%, transparent), linear-gradient(to bottom, transparent, black 24%);
+  mask-composite: intersect;
+}
+.luma-scope .luma-hero .luma-kicker { color: #c5d5ff; }
+.luma-scope .luma-hero .luma-kicker span { background: #98e7fc; box-shadow: 0 0 14px #98e7fc99; }
+.luma-scope .luma-hero h1 span {
+  color: #b4caff;
+  background: linear-gradient(125deg, #94effa, #a5baff 52%, #ceaaff);
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+.luma-scope .luma-hero .luma-hero-description { color: #c4cdea; }
+.luma-scope .luma-hero .nest-button { background: #bfcdff; color: #101b42; box-shadow: 0 4px 22px #7387ff2e; }
+.luma-scope .luma-hero .nest-button:hover { background: #d7dfff; }
+.luma-scope .luma-hero .luma-secondary { border-color: #c5cbfa33; background: #474f8459; }
+.luma-scope .luma-hero .luma-secondary:hover { border-color: #c5cbfa66; background: #939ed935; }
+.luma-scope .luma-hero :focus-visible { outline-color: #c8dcff; }
+.luma-scope .luma-home .luma-trust-strip { color: var(--ui-text-secondary); }
+.luma-scope .luma-trust-strip svg { color: var(--ui-accent); }
+.luma-scope .luma-home .luma-section-heading h2 { color: var(--ui-text-primary); }
+.luma-scope .luma-home .luma-section-heading > p { color: var(--ui-text-muted); }
+
+.luma-scope .nest-panel { border-color: transparent; }
+.luma-scope .nest-button { border-radius: 999px; }
+.luma-scope .nest-button:hover { transform: translateY(-1px); }
 .luma-scope .nest-catalog { gap: 30px; }
 .luma-scope .nest-product-grid { gap: 18px; }
-.luma-scope .nest-search { background: #111821; border-color: #ffffff18; }
-.luma-scope .nest-category.is-active { background: #8df4d018; }
+.luma-scope .nest-catalog .nest-search {
+  background: var(--ui-bg-elevated);
+  border-color: transparent;
+  box-shadow: var(--ui-shadow-1);
+}
+.luma-scope .nest-catalog .nest-search:focus-within { box-shadow: 0 0 0 3px var(--ui-focus-ring); }
+.luma-scope .nest-category.is-active { background: var(--ui-accent-soft); }
+.luma-scope .nest-product .nest-product-bottom { border-top-style: solid; }
+.luma-scope .nest-product .nest-price small { color: var(--ui-text-muted); }
 
+@media (min-width: 700px) and (max-width: 1399px) {
+  .luma-scope .luma-hero::before {
+    inset: 17% -26px 0 18%;
+    mask-image: linear-gradient(to right, transparent, black 45%), linear-gradient(to bottom, transparent, black 24%);
+  }
+}
+@media (max-width: 699px) {
+  .luma-scope .luma-hero::before {
+    inset: auto -26px 0 auto;
+    width: min(89%, 415px);
+    height: 77%;
+    background-image: url('../assets/dawn-mobile.webp');
+    background-position: right 76%;
+    mask-image: linear-gradient(to right, transparent, black 50%), linear-gradient(to bottom, transparent, black 40%);
+  }
+}
+@media (forced-colors: active) {
+  .luma-scope .luma-hero h1 span { -webkit-text-fill-color: currentColor; }
+}
 @media (prefers-reduced-motion: reduce) {
   .luma-scope *, .luma-scope *::before, .luma-scope *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
