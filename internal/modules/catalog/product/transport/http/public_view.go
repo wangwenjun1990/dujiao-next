@@ -300,7 +300,9 @@ func publicDisplaySKU(product *productdomain.Product) *productdomain.ProductSKU 
 		if !sku.IsActive {
 			continue
 		}
-		if chosen == nil || sku.PriceAmount.LessThan(chosen.PriceAmount.Decimal) {
+		if chosen == nil || (product.IsGPTAPI && (sku.SortOrder > chosen.SortOrder ||
+			(sku.SortOrder == chosen.SortOrder && sku.ID < chosen.ID))) ||
+			(!product.IsGPTAPI && sku.PriceAmount.LessThan(chosen.PriceAmount.Decimal)) {
 			chosen = sku
 		}
 		if !product.IsGPTAPI {

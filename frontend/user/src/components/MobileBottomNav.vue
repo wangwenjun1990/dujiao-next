@@ -45,12 +45,13 @@ const appStore = useAppStore()
 
 const cartCount = computed(() => cartStore.totalItems)
 const isListMode = computed(() => appStore.config?.template_mode === 'list')
+const showCartNav = false
 
 const navItems = computed(() => {
   const items = [
     { path: '/', icon: 'home', label: 'bottomNav.home' },
     ...(!isListMode.value ? [{ path: '/products', icon: 'products', label: 'bottomNav.products' }] : []),
-    { path: '/cart', icon: 'cart', label: 'bottomNav.cart' },
+    ...(showCartNav ? [{ path: '/cart', icon: 'cart', label: 'bottomNav.cart' }] : []),
     { path: userAuthStore.isAuthenticated ? '/me' : '/auth/login', icon: 'me', label: 'bottomNav.me' },
   ]
   return items

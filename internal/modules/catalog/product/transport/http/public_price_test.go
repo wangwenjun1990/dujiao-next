@@ -56,6 +56,37 @@ func TestDecoratePublicProductDisplayPricePrefersFirstActiveSKU(t *testing.T) {
 	}
 }
 
+func TestDecoratePublicProductGPTDisplayPricePrefersHighestSortOrderSKU(t *testing.T) {
+	h := &PublicHandler{}
+	product := &productdomain.Product{
+		ID:       1,
+		IsGPTAPI: true,
+		SKUs: []productdomain.ProductSKU{
+			{
+				ID:          11,
+				IsActive:    true,
+				SortOrder:   10,
+				PriceAmount: money.FromDecimal(decimal.RequireFromString("49.90")),
+			},
+			{
+				ID:          12,
+				IsActive:    true,
+				SortOrder:   100,
+				PriceAmount: money.FromDecimal(decimal.RequireFromString("89.90")),
+			},
+		},
+	}
+
+	item, err := h.decoratePublicProduct(product, nil)
+	if err != nil {
+		t.Fatalf("decoratePublicProduct failed: %v", err)
+	}
+	expected := decimal.RequireFromString("89.90")
+	if !item.PriceAmount.Decimal.Equal(expected) {
+		t.Fatalf("expected GPT default display price %s, got: %s", expected.String(), item.PriceAmount.String())
+	}
+}
+
 func TestDecoratePublicProductForTenantUsesResellerPricesAndHidesMainDiscounts(t *testing.T) {
 	product := &productdomain.Product{
 		ID:          1,
